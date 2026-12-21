@@ -531,3 +531,35 @@ void Port_Audio_SetMasterVolume(float volume) {
 float Port_Audio_GetMasterVolume(void) {
     return Port_M4A_Backend_GetMasterVolume();
 }
+
+void Port_Audio_SetMusicVolume(float volume) {
+    Port_M4A_Backend_SetMusicVolume(volume);
+}
+
+float Port_Audio_GetMusicVolume(void) {
+    return Port_M4A_Backend_GetMusicVolume();
+}
+
+void Port_Audio_SetSfxVolume(float volume) {
+    Port_M4A_Backend_SetSfxVolume(volume);
+}
+
+float Port_Audio_GetSfxVolume(void) {
+    return Port_M4A_Backend_GetSfxVolume();
+}
+
+void Port_Audio_SetMusicMuted(bool muted) {
+    Port_M4A_Backend_SetMusicMuted(muted);
+}
+
+bool Port_Audio_GetMusicMuted(void) {
+    return Port_M4A_Backend_GetMusicMuted();
+}
+
+void Port_Audio_SetSfxMuted(bool muted) {
+    Port_M4A_Backend_SetSfxMuted(muted);
+}
+
+bool Port_Audio_GetSfxMuted(void) {
+    return Port_M4A_Backend_GetSfxMuted();
+}

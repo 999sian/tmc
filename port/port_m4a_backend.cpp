@@ -174,6 +174,10 @@ static void PushCommand(const M4ACommand& c) {
  * blocked the game tick on the contended audio lock (the residual half of the
  * item-get freeze). kPlayerCount==32 fits a u32 exactly. */
 std::atomic<uint32_t> sActivePlayerMask{ 0 };
+static std::atomic<float> sMusicVolume{ 1.0f };
+static std::atomic<float> sSfxVolume{ 1.0f };
+static std::atomic<bool> sMusicMuted{ false };
+static std::atomic<bool> sSfxMuted{ false };
 
 static MP2KSoundMode MakeSoundMode(void) {
     MP2KSoundMode mode;
@@ -650,14 +654,22 @@ static void RenderChunkLocked(void) {
 
         const uint32_t playerCount =
             std::min<uint32_t>(kPlayerCount, static_cast<uint32_t>(sState.ctx->players.size()));
+        const float musicVol = sMusicMuted.load(std::memory_order_relaxed) ? 0.0f : sMusicVolume.load(std::memory_order_relaxed);
+        const float sfxVol = sSfxMuted.load(std::memory_order_relaxed) ? 0.0f : sSfxVolume.load(std::memory_order_relaxed);
 
         for (uint32_t playerIndex = 0; playerIndex < playerCount; playerIndex++) {
+            const uint16_t songId = sState.currentSongId[playerIndex];
+            const bool isMusic = (playerIndex == 31u) || (songId >= 1u && songId <= 99u);
+            const float busGain = isMusic ? musicVol : sfxVol;
+            if (busGain <= 0.0f) {
+                continue;
+            }
             const auto& player = sState.ctx->players[playerIndex];
             const size_t trackCount = std::min<size_t>(kMaxTracks, player.tracks.size());
 
             for (size_t trackIndex = 0; trackIndex < trackCount; trackIndex++) {
                 const auto& track = player.tracks[trackIndex];
-                const float gain = static_cast<float>(sState.trackVolumes[playerIndex][trackIndex]) / 255.0f;
+                const float gain = (static_cast<float>(sState.trackVolumes[playerIndex][trackIndex]) / 255.0f) * busGain;
 
                 if (track.muted || gain <= 0.0f) {
                     continue;
@@ -987,6 +999,38 @@ void Port_M4A_Backend_SetMasterVolume(float volume) {
 float Port_M4A_Backend_GetMasterVolume(void) {
     std::lock_guard<std::mutex> lock(sStateMutex);
     return sState.masterVolume;
+}
+
+void Port_M4A_Backend_SetMusicVolume(float volume) {
+    sMusicVolume.store(volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume), std::memory_order_relaxed);
+}
+
+float Port_M4A_Backend_GetMusicVolume(void) {
+    return sMusicVolume.load(std::memory_order_relaxed);
+}
+
+void Port_M4A_Backend_SetSfxVolume(float volume) {
+    sSfxVolume.store(volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume), std::memory_order_relaxed);
+}
+
+float Port_M4A_Backend_GetSfxVolume(void) {
+    return sSfxVolume.load(std::memory_order_relaxed);
+}
+
+void Port_M4A_Backend_SetMusicMuted(bool muted) {
+    sMusicMuted.store(muted, std::memory_order_relaxed);
+}
+
+bool Port_M4A_Backend_GetMusicMuted(void) {
+    return sMusicMuted.load(std::memory_order_relaxed);
+}
+
+void Port_M4A_Backend_SetSfxMuted(bool muted) {
+    sSfxMuted.store(muted, std::memory_order_relaxed);
+}
+
+bool Port_M4A_Backend_GetSfxMuted(void) {
+    return sSfxMuted.load(std::memory_order_relaxed);
 }
 
 void Port_M4A_Backend_SetGbaAccurate(bool accurate) {

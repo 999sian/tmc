@@ -449,6 +449,10 @@ int main(int argc, char* argv[]) {
     /* Apply the persisted game master volume to the audio backend (audio is
      * initialised before config load above). */
     Port_Audio_SetMasterVolume(Port_Config_GetMasterVolume());
+    Port_Audio_SetMusicVolume(Port_Config_GetMusicVolume());
+    Port_Audio_SetSfxVolume(Port_Config_GetSfxVolume());
+    Port_Audio_SetMusicMuted(Port_Config_GetMusicMuted());
+    Port_Audio_SetSfxMuted(Port_Config_GetSfxMuted());
 
     /* Re-apply persisted runtime toggles that have no window/GPU dependency
      * (issue #146). Fullscreen, VSync and the shader preset need the window
