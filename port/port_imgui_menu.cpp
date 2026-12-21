@@ -261,6 +261,7 @@ extern "C" void Port_ImGui_Init(SDL_Window* window, SDL_Renderer* renderer) {
             ImGui::DestroyContext();
             return;
         }
+        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
         ImGui_ImplSDLGPU3_InitInfo info = {};
         info.Device = dev;
         info.ColorTargetFormat = fmt;
@@ -284,6 +285,7 @@ extern "C" void Port_ImGui_Init(SDL_Window* window, SDL_Renderer* renderer) {
         ImGui::DestroyContext();
         return;
     }
+    ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
     if (!ImGui_ImplSDLRenderer3_Init(renderer)) {
         fprintf(stderr, "[imgui] ImGui_ImplSDLRenderer3 init failed\n");
         ImGui_ImplSDL3_Shutdown();
@@ -728,6 +730,14 @@ static void DrawRibbon(void) {
         if (ImGui::Checkbox("Pause game while this menu is open", &pauseOnMenuOpen)) {
             Port_Config_SetPauseOnMenuOpen(pauseOnMenuOpen);
         }
+        bool confirmQuit = Port_Config_GetConfirmQuit();
+        if (ImGui::Checkbox("Confirm before quitting", &confirmQuit)) {
+            Port_Config_SetConfirmQuit(confirmQuit);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Quit to Desktop")) {
+            Port_ImGui_RequestQuitModal();
+        }
         bool useRibbon = sRibbonEnabled;
         if (ImGui::Checkbox("Ribbon mode (uncheck for classic menu)", &useRibbon)) {
             sRibbonEnabled = useRibbon;
@@ -1074,6 +1084,10 @@ extern "C" void Port_ImGui_RequestQuitModal(void) {
      * exit. This catches the rare double-click on the X button. */
     if (sQuitModalConfirmed)
         return;
+    if (!Port_Config_GetConfirmQuit() || (sImGuiInited && ImGui::IsPopupOpen("Quit?"))) {
+        sQuitModalConfirmed = true;
+        return;
+    }
     sQuitModalArmed = true;
 }
 
@@ -1305,6 +1319,54 @@ static void DrawRandoFileMenuModal(void) {
     ImGui::End();
 }
 
+static void FeedImGuiGamepad(void) {
+    ImGuiIO& io = ImGui::GetIO();
+    SDL_Gamepad* gp = Port_Config_PrimaryGamepad();
+    if (!gp) {
+        io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+        return;
+    }
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    const bool nintendo = Port_Config_UseNintendoMenuLayout();
+    auto mapBtn = [&](ImGuiKey key, SDL_GamepadButton btn) {
+        io.AddKeyEvent(key, SDL_GetGamepadButton(gp, btn));
+    };
+    auto mapAxis = [&](ImGuiKey key, SDL_GamepadAxis axis, float neg, float pos) {
+        const float raw = static_cast<float>(SDL_GetGamepadAxis(gp, axis));
+        const float span = pos - neg;
+        float v = span != 0.0f ? (raw - neg) / span : 0.0f;
+        if (v < 0.0f)
+            v = 0.0f;
+        else if (v > 1.0f)
+            v = 1.0f;
+        io.AddKeyAnalogEvent(key, v > 0.10f, v);
+    };
+    mapBtn(ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START);
+    mapBtn(ImGuiKey_GamepadBack, SDL_GAMEPAD_BUTTON_BACK);
+    mapBtn(ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST);
+    mapBtn(ImGuiKey_GamepadFaceRight, nintendo ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST);
+    mapBtn(ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH);
+    mapBtn(ImGuiKey_GamepadFaceDown, nintendo ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH);
+    mapBtn(ImGuiKey_GamepadDpadLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    mapBtn(ImGuiKey_GamepadDpadRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    mapBtn(ImGuiKey_GamepadDpadUp, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    mapBtn(ImGuiKey_GamepadDpadDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    mapBtn(ImGuiKey_GamepadL1, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    mapBtn(ImGuiKey_GamepadR1, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    mapBtn(ImGuiKey_GamepadL3, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    mapBtn(ImGuiKey_GamepadR3, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    mapAxis(ImGuiKey_GamepadL2, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 0.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadR2, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickLeft, SDL_GAMEPAD_AXIS_LEFTX, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickRight, SDL_GAMEPAD_AXIS_LEFTX, 8000.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickUp, SDL_GAMEPAD_AXIS_LEFTY, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickDown, SDL_GAMEPAD_AXIS_LEFTY, 8000.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickLeft, SDL_GAMEPAD_AXIS_RIGHTX, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickRight, SDL_GAMEPAD_AXIS_RIGHTX, 8000.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickUp, SDL_GAMEPAD_AXIS_RIGHTY, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickDown, SDL_GAMEPAD_AXIS_RIGHTY, 8000.0f, 32767.0f);
+}
+
 extern "C" bool Port_ImGui_Render(void) {
     if (!sImGuiInited)
         return false;
@@ -1346,6 +1408,7 @@ extern "C" bool Port_ImGui_Render(void) {
         ImGui_ImplSDLRenderer3_NewFrame();
     }
     ImGui_ImplSDL3_NewFrame();
+    FeedImGuiGamepad();
     ImGui::NewFrame();
 
     if (!Port_Config_GetConsoleParity() && !Port_PPU_HasPresentationFilter() &&
@@ -1476,6 +1539,13 @@ extern "C" bool Port_ImGui_Render(void) {
                 bool pauseOnMenuOpen = Port_Config_GetPauseOnMenuOpen();
                 if (ImGui::Checkbox("Pause on menu open", &pauseOnMenuOpen)) {
                     Port_Config_SetPauseOnMenuOpen(pauseOnMenuOpen); /* persist (#225) */
+                }
+                bool confirmQuit = Port_Config_GetConfirmQuit();
+                if (ImGui::Checkbox("Confirm before quitting", &confirmQuit)) {
+                    Port_Config_SetConfirmQuit(confirmQuit);
+                }
+                if (ImGui::SmallButton("Quit to Desktop")) {
+                    Port_ImGui_RequestQuitModal();
                 }
                 if (ImGui::SmallButton("Switch to ribbon mode")) {
                     sRibbonEnabled = true;
@@ -1653,6 +1723,7 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, bool rom_failed, co
         ImGui_ImplSDLRenderer3_NewFrame();
     }
     ImGui_ImplSDL3_NewFrame();
+    FeedImGuiGamepad();
     ImGui::NewFrame();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();

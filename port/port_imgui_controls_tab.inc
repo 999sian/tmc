@@ -115,6 +115,22 @@ static void DrawRibbonControlsTab(void) {
                               "equip.\nDefault: keyboard D, controller R3 (right stick click).");
         }
     }
+    {
+        int layoutMode = Port_Config_GetMenuNintendoLayout();
+        static const char* kMenuLayouts[] = {
+            "Auto (detect Switch/Nintendo)",
+            "Nintendo (East=Confirm, South=Back)",
+            "Standard (South=Confirm, East=Back)",
+        };
+        ImGui::SetNextItemWidth(280.0f);
+        if (ImGui::Combo("Menu A/B layout", &layoutMode, kMenuLayouts, 3)) {
+            Port_Config_SetMenuNintendoLayout(layoutMode);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Controls which face button confirms and cancels in F8/prelaunch "
+                              "menus. Auto swaps automatically for Switch/Nintendo controllers.");
+        }
+    }
     ImGui::Separator();
     ImGui::TextWrapped("Click 'Set' to replace an action's binding, or 'Add' to bind an extra "
                        "key/controller button to it, then press the input. Esc cancels. Mappings "

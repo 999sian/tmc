@@ -210,6 +210,12 @@ float sLcdPersistRho = 0.35f;  /* persistence: fraction of prev frame kept */
 bool sRibbonCfg = true;        /* F8 menu style: ribbon (true) vs classic */
 bool sMenuHintSeen = false;    /* set once the F8/settings menu is first opened */
 float sMasterVolume = 1.0f;    /* game master volume [0,1]; 1.0 = unchanged */
+float sMusicVolume = 1.0f;     /* music bus volume [0,1] */
+float sSfxVolume = 1.0f;       /* sfx bus volume [0,1] */
+bool sMusicMuted = false;
+bool sSfxMuted = false;
+bool sConfirmQuit = true;      /* prompt Save & Quit on close/quit */
+int sMenuNintendoLayout = 0;   /* 0=auto, 1=Nintendo, 2=standard */
 bool sHoldAdvanceText = false; /* hold an advance key to keep paging text */
 bool sHdDialogue = false;
 bool sMenuArtBackground = true;
@@ -368,6 +374,9 @@ const BoolCfg kBoolCfg[] = {
     { "fullscreen_hide_cursor", &sFullscreenHideCursor, true },
     { "skip_launcher", &sSkipLauncher, false },
     { "pause_on_menu_open", &sPauseOnMenuOpen, false },
+    { "music_muted", &sMusicMuted, false },
+    { "sfx_muted", &sSfxMuted, false },
+    { "confirm_quit", &sConfirmQuit, true },
     { "rando_enabled", &sRandoEnabled, false },
     { "rando_glitchless", &sRandoGlitchless, true },
     { "rando_obscure", &sRandoObscure, false },
@@ -389,6 +398,7 @@ const IntCfg kIntCfg[] = {
     { "rando_item_pool", &sRandoItemPool, 0 },          { "rando_tunic_color", &sRandoTunicColor, 0 },
     { "rando_heart_color", &sRandoHeartColor, 0 },      { "rando_tricks", &sRandoTricks, 0 },
     { "rando_accessibility", &sRandoAccessibility, 0 }, { "voxel_pitch", &sVoxelPitch, 50 },
+    { "menu_nintendo_layout", &sMenuNintendoLayout, 0 },
 };
 const StrCfg kStrCfg[] = {
     { "upscale_method", &sUpscaleMethod, "nearest" },
@@ -406,6 +416,8 @@ const FloatCfg kFloatCfg[] = {
     { "practice_slowmo", &sPracticeSlowmo, 1.0 },
     { "lcd_persistence_rho", &sLcdPersistRho, 0.35 },
     { "master_volume", &sMasterVolume, 1.0 },
+    { "music_volume", &sMusicVolume, 1.0 },
+    { "sfx_volume", &sSfxVolume, 1.0 },
     { "analog_deadzone", &sAnalogDeadzone, 0.30 },
 };
 const ScaleCfg kScaleCfg[] = {
@@ -2076,6 +2088,87 @@ extern "C" void Port_Config_SetMasterVolume(float v) {
     sMasterVolume = v;
     sConfigJson["master_volume"] = (double)v;
     SaveConfig();
+}
+extern "C" float Port_Config_GetMusicVolume(void) {
+    return sMusicVolume;
+}
+extern "C" void Port_Config_SetMusicVolume(float v) {
+    if (v < 0.0f)
+        v = 0.0f;
+    if (v > 1.0f)
+        v = 1.0f;
+    sMusicVolume = v;
+    sConfigJson["music_volume"] = (double)v;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetSfxVolume(void) {
+    return sSfxVolume;
+}
+extern "C" void Port_Config_SetSfxVolume(float v) {
+    if (v < 0.0f)
+        v = 0.0f;
+    if (v > 1.0f)
+        v = 1.0f;
+    sSfxVolume = v;
+    sConfigJson["sfx_volume"] = (double)v;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetMusicMuted(void) {
+    return sMusicMuted;
+}
+extern "C" void Port_Config_SetMusicMuted(bool muted) {
+    sMusicMuted = muted;
+    sConfigJson["music_muted"] = muted;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetSfxMuted(void) {
+    return sSfxMuted;
+}
+extern "C" void Port_Config_SetSfxMuted(bool muted) {
+    sSfxMuted = muted;
+    sConfigJson["sfx_muted"] = muted;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetConfirmQuit(void) {
+    return sConfirmQuit;
+}
+extern "C" void Port_Config_SetConfirmQuit(bool on) {
+    sConfirmQuit = on;
+    sConfigJson["confirm_quit"] = on;
+    SaveConfig();
+}
+extern "C" int Port_Config_GetMenuNintendoLayout(void) {
+    return sMenuNintendoLayout;
+}
+extern "C" void Port_Config_SetMenuNintendoLayout(int mode) {
+    if (mode < 0 || mode > 2)
+        mode = 0;
+    sMenuNintendoLayout = mode;
+    sConfigJson["menu_nintendo_layout"] = mode;
+    SaveConfig();
+}
+extern "C" bool Port_Config_UseNintendoMenuLayout(void) {
+    if (sMenuNintendoLayout == 1)
+        return true;
+    if (sMenuNintendoLayout == 2)
+        return false;
+    for (SDL_Gamepad* pad : sPads) {
+        if (!pad)
+            continue;
+        if (SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A)
+            return true;
+        const SDL_GamepadType t = SDL_GetGamepadType(pad);
+        if (t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO ||
+            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
+            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT ||
+            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) {
+            return true;
+        }
+    }
+    return false;
+}
+extern "C" SDL_Gamepad* Port_Config_PrimaryGamepad(void) {
+    return sPads.empty() ? nullptr : sPads[0];
 }
 extern "C" bool Port_Config_GetFullscreen(void) {
     return sFullscreen;
