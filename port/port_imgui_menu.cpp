@@ -52,6 +52,7 @@ extern "C" void Port_ApplyLanguage(void);
 #include "port_voxel.h"
 #include "port_prelaunch_logo.h"
 #include "port_ppu.h"
+#include "port_touch_controls.h"
 #include "port_hd_text.h"
 #include "port_menu_background.h"
 #include "port_reborn.h"
@@ -1500,6 +1501,11 @@ extern "C" bool Port_ImGui_Render(void) {
 #ifdef TMC_RA
     Port_RA_UI_DrawOverlay();
 #endif
+#ifdef TMC_GPU_RENDERER
+    if (gpuBackend) {
+        Port_TouchControls_RenderImGui((int)ImGui::GetIO().DisplaySize.x, (int)ImGui::GetIO().DisplaySize.y);
+    }
+#endif
     ImGui::Render();
 #ifdef TMC_GPU_RENDERER
     if (gpuBackend) {
@@ -1652,13 +1658,16 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, bool rom_failed, co
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const ImVec2 viewport_center(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f);
     ImGui::SetNextWindowPos(viewport_center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(620, 0), ImGuiCond_Always);
+    const float cardW = std::min(620.0f, std::max(320.0f, vp->WorkSize.x - 16.0f));
+    const float maxH = std::max(240.0f, vp->WorkSize.y - 16.0f);
+    const bool compact = vp->WorkSize.y < 540.0f || cardW < 500.0f;
+    ImGui::SetNextWindowSize(ImVec2(cardW, 0.0f), ImGuiCond_Always);
     /* Cap the card's auto-height to the visible work area so a small or
      * default-sized window never pushes the Select ROM / Play buttons
      * off-screen; with the scrollbar enabled (below) they stay reachable
      * without having to resize the window first (v0.6 oversight). */
-    ImGui::SetNextWindowSizeConstraints(ImVec2(620, 0.0f), ImVec2(620, vp->WorkSize.y));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(36, 32));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(cardW, 0.0f), ImVec2(cardW, maxH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, compact ? ImVec2(20, 16) : ImVec2(36, 32));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f);
     if (ImGui::Begin("##prelaunch", nullptr,
                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -1670,14 +1679,14 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, bool rom_failed, co
         /* Logo centred at top; skipped if it failed to load. */
         const ImTextureID logo_tex = Port_PrelaunchLogo_GetTexId();
         if (logo_tex != 0) {
-            const float DISPLAY = 160.0f;
+            const float DISPLAY = compact ? 96.0f : 160.0f;
             ImGui::SetCursorPosX((win_w - DISPLAY) * 0.5f);
             ImGui::Image(logo_tex, ImVec2(DISPLAY, DISPLAY));
             ImGui::Dummy(ImVec2(0, 8));
         }
 
         ImGui::PushStyleColor(ImGuiCol_Text, accent);
-        ImGui::SetWindowFontScale(2.4f);
+        ImGui::SetWindowFontScale(cardW < 500.0f ? 1.8f : 2.4f);
         CenteredText("PROJECT PICORI");
         ImGui::SetWindowFontScale(1.0f);
         ImGui::PopStyleColor();
@@ -1686,21 +1695,22 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, bool rom_failed, co
         CenteredText("Minish Cap PC Port");
         ImGui::PopStyleColor();
 
-        ImGui::Dummy(ImVec2(0, 16));
+        ImGui::Dummy(ImVec2(0, compact ? 8.0f : 16.0f));
         ImGui::Separator();
-        ImGui::Dummy(ImVec2(0, 14));
+        ImGui::Dummy(ImVec2(0, compact ? 8.0f : 14.0f));
 
         if (rom_present) {
+            const float colOffset = std::min(170.0f, cardW * 0.28f);
             ImGui::PushStyleColor(ImGuiCol_Text, subtxt);
             ImGui::TextUnformatted("Version");
             ImGui::PopStyleColor();
-            ImGui::SameLine(170.0f);
+            ImGui::SameLine(colOffset);
             ImGui::TextUnformatted(version ? version : "?");
 
             ImGui::PushStyleColor(ImGuiCol_Text, subtxt);
             ImGui::TextUnformatted("ROM");
             ImGui::PopStyleColor();
-            ImGui::SameLine(170.0f);
+            ImGui::SameLine(colOffset);
             ImGui::TextUnformatted(rom_name ? rom_name : "?");
             ImGui::SameLine();
             /* Right-align the Change-ROM button to the edge of the card. */
