@@ -18,6 +18,7 @@
 #include "screen.h"
 #include "sound.h"
 #ifdef PC_PORT
+#include <math.h>
 #include "../port/port_tts.h"
 #endif
 
@@ -269,7 +270,7 @@ static void HandleTitlescreen(void) {
                 {
                     PortTtsOptions opts = {0};
                     opts.priority = PORT_TTS_PRIO_URGENT;
-                    opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+                    opts.rate = opts.pitch = opts.volume = NAN;
                     opts.dedupe = false;
                     Port_TTS_Speak("Title screen. The Legend of Zelda, "
                                    "The Minish Cap. Press Start.",

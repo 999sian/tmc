@@ -76,6 +76,8 @@ u64 DivAndModCombined(s32 num, s32 denom) {
     return ((u64)(u32)remainder << 32) | (u32)quotient;
 }
 
+static bool sOverlayClosedWhilePaused = false;
+
 static void Port_UpdateInput(void) {
     Port_ApplyLanguage();
     u16 keyinput = 0x03FF;
@@ -126,8 +128,34 @@ static void Port_UpdateInput(void) {
          * the game doesn't observe stray input from key presses we routed
          * to the overlay. The soft-slot configuration overlay piggybacks
          * on this behaviour while it's the active focus. */
-        if (Port_DebugMenu_IsOpen() || Port_SoftSlots_ConfigIsOpen() || Port_InGameSettingsModalIsOpen() ||
-            Port_RandoFileMenu_IsOpen() || Port_LevelEditor_IsOpen()) {
+        static bool sWasOverlayOpen = false;
+        static bool sDebounceRelease = false;
+        const bool overlayOpen = Port_DebugMenu_IsOpen() || Port_SoftSlots_ConfigIsOpen() ||
+                                  Port_InGameSettingsModalIsOpen() || Port_RandoFileMenu_IsOpen() ||
+                                  Port_LevelEditor_IsOpen();
+        if ((sWasOverlayOpen && !overlayOpen) || (sOverlayClosedWhilePaused && !overlayOpen)) {
+            /* Port_Config_InputPressed() polls hardware state, not edges, so
+             * whatever button just closed the overlay (A, Select+Start, ...)
+             * is still "pressed" this instant and would otherwise leak
+             * straight into the game. Keep masking until it's released. */
+            sDebounceRelease = true;
+            sOverlayClosedWhilePaused = false;
+        } else if (overlayOpen) {
+            sOverlayClosedWhilePaused = false;
+        }
+        sWasOverlayOpen = overlayOpen;
+        if (sDebounceRelease && !overlayOpen) {
+            bool anyMappedHeld = false;
+            for (size_t i = 0; i < sizeof(sInputMap) / sizeof(sInputMap[0]); i++) {
+                if (Port_Config_InputPressed(sInputMap[i].input)) {
+                    anyMappedHeld = true;
+                    break;
+                }
+            }
+            sDebounceRelease = anyMappedHeld;
+        }
+
+        if (overlayOpen || sDebounceRelease) {
             *(vu16*)(gIoMem + REG_OFFSET_KEYINPUT) = keyinput;
             /* The one-frame edge cache must be cleared on this path too: the
              * event loop keeps stamping edges for keys/pad buttons the overlays
@@ -224,6 +252,7 @@ static void Port_UpdateInput(void) {
 static void Port_PumpEvents(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        Port_Config_TrackAxisEvent(&e);
         /* Forward every event to ImGui so its window/keyboard tracking
          * stays in sync. ImGui only consumes input when a widget is
          * actively hovered/focused; game input passes through. */
@@ -250,6 +279,12 @@ static void Port_PumpEvents(void) {
              * picks Save&Quit or Quit-Without-Saving; the per-frame
              * check below promotes that into gQuitRequested. */
             Port_ImGui_RequestQuitModal();
+            continue;
+        }
+        if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND ||
+            e.type == SDL_EVENT_TERMINATING) {
+            extern void Port_Save_Flush(void);
+            Port_Save_Flush();
             continue;
         }
         if (Port_RandoFileMenu_IsOpen()) {
@@ -749,19 +784,46 @@ void VBlankIntrWait(void) {
      * events only (no Port_UpdateInput, so the game state can't advance),
      * until unpaused or a single frame-advance step is requested. The F8
      * menu and the practice overlay stay live while the game is frozen;
-     * Port_Practice_ConsumeStep() lets exactly one frame through per step. */
-    while (Port_Practice_IsPaused() && !Port_Practice_ConsumeStep()) {
-        /* Port_PresentOnce (not a bare PresentFrame) so the HBlank-DMA line
-         * clock is rewound between re-rasterizations of the same frame —
-         * without it, per-line effects (affine wobble) rendered wrong from
-         * the second paused present onward. */
-        Port_PresentOnce(true);
-        Port_PumpEvents();
-        if (Port_ImGui_QuitConfirmed())
-            gQuitRequested = true;
-        if (gQuitRequested)
-            exit(0);
-        SDL_Delay(4); /* ~4ms: responsive UI without a busy spin */
+     * Port_Practice_ConsumeStep() lets exactly one frame through per step.
+     *
+     * "pause_on_menu_open" (issue #225) reuses this loop: enabled + F8 open
+     * holds here too, with no step-through (practice-mode-only concept). */
+    {
+        /* The audio callback runs on its own thread and keeps consuming the
+         * stream regardless of engine state, so without this music/SFX keep
+         * elapsing behind a frozen game — audible as a desync once resumed.
+         * Paused/resumed once per freeze, not per loop iteration. */
+        bool pausedAudio = false;
+        bool wasMenuOpenInPause = Port_DebugMenu_IsOpen();
+        while ((Port_Practice_IsPaused() && !Port_Practice_ConsumeStep()) ||
+               (Port_Config_GetPauseOnMenuOpen() && Port_DebugMenu_IsOpen())) {
+            if (!pausedAudio) {
+                Port_Audio_PauseDevice();
+                pausedAudio = true;
+            }
+            /* Port_PresentOnce (not a bare PresentFrame) so the HBlank-DMA line
+             * clock is rewound between re-rasterizations of the same frame —
+             * without it, per-line effects (affine wobble) rendered wrong from
+             * the second paused present onward. */
+            Port_PresentOnce(true);
+            Port_PumpEvents();
+            const bool menuOpenNow = Port_DebugMenu_IsOpen();
+            if (wasMenuOpenInPause && !menuOpenNow) {
+                sOverlayClosedWhilePaused = true;
+            }
+            wasMenuOpenInPause = menuOpenNow;
+            if (Port_ImGui_QuitConfirmed())
+                gQuitRequested = true;
+            if (gQuitRequested)
+                exit(0);
+            SDL_Delay(4); /* ~4ms: responsive UI without a busy spin */
+        }
+        if (wasMenuOpenInPause && !Port_DebugMenu_IsOpen()) {
+            sOverlayClosedWhilePaused = true;
+        }
+        if (pausedAudio) {
+            Port_Audio_ResumeDevice();
+        }
     }
 
     /* Toggle VSync based on whether we're trying to run faster than the

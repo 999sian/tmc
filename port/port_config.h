@@ -75,9 +75,9 @@ typedef struct {
     u32 lakeHyliaEnemies;   /* Enemies_LakeHylia_Main EntityData list */
     u32 lakeHyliaCleared;   /* gUnk_080F3EA4 EntityData list */
     u32 guardPatrolData;    /* gUnk_0810F6BC — packed pointers */
-    u32 innWestEntities;    /* gUnk_080D6A74 — packed pointers */
-    u32 innMiddleEntities;  /* gUnk_080D6B18 — packed pointers */
-    u32 innEastEntities;    /* gUnk_080D6BB8 — packed pointers */
+    u32 innWestEntities;    /* TileEntities_HouseInteriors1_InnWestRoom_Dynamic (gUnk_080D6A74) — packed pointers */
+    u32 innMiddleEntities;  /* TileEntities_HouseInteriors1_InnMiddleRoom_Dynamic (gUnk_080D6B18) — packed pointers */
+    u32 innEastEntities;    /* TileEntities_HouseInteriors1_InnEastRoom_Dynamic (gUnk_080D6BB8) — packed pointers */
     u32 simonEntityLists;   /* gUnk_080F0CB8 — packed pointers */
     u32 simonEnemyPatterns; /* gUnk_080F0D58 — packed pointers */
     u32 simonChestPatterns; /* gUnk_080F0E08 — packed pointers */

@@ -574,6 +574,11 @@ int Port_Save_EndTransaction(void) {
     return !sEepromWriteBlocked && !sEepromDirty;
 }
 
+void Port_Save_Flush(void) {
+    if (sEepromInited && sEepromDirty)
+        FlushEepromFile();
+}
+
 /* ---- EEPROM BIOS API ---------------------------------------------------- */
 
 u16 EEPROMConfigure(u16 type) {

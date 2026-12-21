@@ -21,6 +21,7 @@ extern "C" {
 #include <stdint.h>
 
 #define PORT_SOFTSLOT_COUNT 4
+#define PORT_SOFTSLOT_ITEM_LATEST_SWORD 0xFEu
 
 void Port_SoftSlots_Init(void);
 
@@ -43,6 +44,7 @@ uint8_t Port_SoftSlots_GetEffectiveBItem(uint8_t saved);
  * Stored preferences and labels are retained when changing saves. */
 uint8_t Port_SoftSlots_GetAssignment(int slot);
 void    Port_SoftSlots_SetAssignment(int slot, uint8_t itemId);
+bool    Port_SoftSlots_HasItem(uint8_t itemId);
 const char* Port_SoftSlots_SlotName(int slot);
 
 /* Display name for the item currently in `slot` (or "—" when unassigned).

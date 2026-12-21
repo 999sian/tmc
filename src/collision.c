@@ -47,7 +47,7 @@ typedef struct {
 extern ColSettings gCollisionMtx[173 * 34];
 
 extern void ram_CollideAll(void);
-u32 sub_08081420(Entity*);
+u32 ItemOnGround_PickUp(Entity*);
 extern void SoundReqClipped(Entity*, u32);
 void sub_08079D84(void);
 void sub_080180BC(Entity*, Entity*);
@@ -385,7 +385,7 @@ CollisionResult sub_08017F40(Entity* org, Entity* tgt, u32 direction, ColSetting
 CollisionResult sub_0801802C(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
 CollisionResult sub_08017DD4(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
 CollisionResult sub_080180E8(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
-CollisionResult sub_08017BBC(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
+CollisionResult CollisionFire(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
 CollisionResult sub_08017C40(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
 CollisionResult sub_08017D6C(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
 CollisionResult sub_08017D28(Entity* org, Entity* tgt, u32 direction, ColSettings* settings);
@@ -410,7 +410,7 @@ const CollisionHandler gCollisionHandlers[] = {
     sub_0801802C,
     sub_08017DD4,
     sub_080180E8,
-    sub_08017BBC,
+    CollisionFire,
     sub_08017C40,
     sub_08017D6C,
     sub_08017D28,
@@ -433,10 +433,10 @@ CollisionResult CollisionNoOp(Entity* org, Entity* tgt, u32 direction, ColSettin
 CollisionResult CollisionGroundItem(Entity* org, Entity* tgt, u32 direction, ColSettings* settings) {
     COLLISION_OFF(tgt);
     tgt->contactFlags = org->hurtType | CONTACT_NOW;
-    /* sub_08081420 is tri-state on PC (0 direct, 1 cutscene, 2 retry): only
+    /* ItemOnGround_PickUp is tri-state on PC (0 direct, 1 cutscene, 2 retry): only
      * a started cutscene may zero health, otherwise a failed allocation would
      * delete the pickup with its flag set and lose the item. */
-    if ((tgt->type == 0x5F || tgt->type == 0x60) && sub_08081420(tgt) == 1)
+    if ((tgt->type == 0x5F || tgt->type == 0x60) && ItemOnGround_PickUp(tgt) == 1)
         tgt->health = 0;
     return RESULT_COLLISION_WITHOUT_SET;
 }
@@ -471,7 +471,7 @@ CollisionResult sub_08017B58(Entity* org, Entity* tgt, u32 direction, ColSetting
     return RESULT_COLLISION;
 }
 
-CollisionResult sub_08017BBC(Entity* org, Entity* tgt, u32 direction, ColSettings* settings) {
+CollisionResult CollisionFire(Entity* org, Entity* tgt, u32 direction, ColSettings* settings) {
     if ((gPlayerState.flags & (PL_BUSY | PL_MINISH | PL_BURNING | PL_IN_MINECART)) == 0) {
         Entity* e = CreateObject(LINK_FIRE, 1, 0);
         if (e != NULL) {

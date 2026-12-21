@@ -31,6 +31,7 @@
 #include "port_runtime_config.h"
 #include "port_tts.h"
 #endif
+#include <math.h>
 #include <stdio.h>
 
 // copy, erase, start
@@ -672,6 +673,7 @@ static void DrawPortSettingsMenu(void);
 extern bool Port_RandoFileMenu_ShouldOpenForNewFile(void);
 extern void Port_RandoFileMenu_Open(int save_slot);
 extern bool Port_RandoFileMenu_IsOpen(void);
+extern void Port_RandoFileMenu_DrainPendingAction(void);
 #endif
 
 void sub_08051358(void);
@@ -775,7 +777,7 @@ void SetFileSelectState(FileSelectState mode) {
         if (name) {
             PortTtsOptions opts = { 0 };
             opts.priority = PORT_TTS_PRIO_URGENT;
-            opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+            opts.rate = opts.pitch = opts.volume = NAN;
             opts.dedupe = true;
             Port_TTS_Speak(name, &opts);
         }
@@ -866,6 +868,9 @@ void Port_FileSelectRando_CancelSlot(int slot) {
 #endif
 
 void FileSelectTask(void) {
+#ifdef PC_PORT
+    Port_RandoFileMenu_DrainPendingAction();
+#endif
     FlushSprites();
     sTaskHandlers[gMain.state]();
     if (gUI.lastState != gUI.state) {
@@ -1471,7 +1476,7 @@ void sub_08050AFC(u32 idx) {
         }
         PortTtsOptions opts = { 0 };
         opts.priority = PORT_TTS_PRIO_URGENT;
-        opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+        opts.rate = opts.pitch = opts.volume = NAN;
         opts.dedupe = true;
         Port_TTS_Speak(buf, &opts);
     }

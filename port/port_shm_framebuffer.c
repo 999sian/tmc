@@ -166,7 +166,12 @@ void Port_Shm_PublishFramebuffer(const uint32_t* pixels, int width, int height) 
     /* Increment the monotonic counter LAST so consumers polling the
      * frame counter only see complete frames. Single-writer/single-
      * reader; weaker than a proper SMR but enough for prototyping. */
+#ifdef _MSC_VER
+#include <intrin.h>
+    _InterlockedExchange((volatile long*)&h[4], (long)(++sFrameSeq));
+#else
     __atomic_store_n(&h[4], ++sFrameSeq, __ATOMIC_RELEASE);
+#endif
 }
 
 /* Publish two pre-rendered BG-layer planes (BG1, BG2) for the RT

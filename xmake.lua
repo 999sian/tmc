@@ -1,6 +1,6 @@
 set_project("tmc")
 -- Keep in sync with port/port_version.h.
-local TMC_PC_VERSION = "0.9.6"
+local TMC_PC_VERSION = "1.0.0"
 set_version(TMC_PC_VERSION)
 set_xmakever("2.7.0")
 
@@ -35,7 +35,7 @@ option("multi_region")
 option_end()
 
 option("pc_avx2")
-    set_default(true)
+    set_default(false)
     set_showmenu(true)
     set_description("Enable AVX2 optimizations for tmc_pc when supported")
 option_end()
@@ -209,7 +209,7 @@ elseif is_plat("android") then
     add_requires("zlib",   {system = false})
 else
     add_requires("libpng", {system = true, optional = true})
-    add_requires("zlib",   {system = true, optional = true})
+    add_requires("zlib",   {system = true})
 end
 
 -- libcurl backs the RetroAchievements HTTPS worker (port_ra_net.c).
@@ -561,7 +561,7 @@ target("tmc_pc")
 
     local use_avx2 = get_config("pc_avx2")
     if use_avx2 == nil then
-        use_avx2 = true
+        use_avx2 = false
     end
     local target_arch = get_config("arch") or ""
     local arch_supports_avx2 = is_arch("x64", "x86_64", "amd64")
@@ -699,22 +699,6 @@ target("tmc_pc")
     add_includedirs("libs/agbplay_core")
     add_includedirs("tools/src/assets_extractor") -- AssetExtractorApi linked in-process
 
-    -- tmc-Modern-Launcher is a private matheo repo; gate on submodule
-    -- presence so checkouts without access still build. Detect by
-    -- looking for the launcher's public header (the submodule pointer
-    -- exists in .gitmodules but the working tree is empty when the
-    -- clone fails).
-    if os.isfile("libs/tmc-Modern-Launcher/include/tmc_launcher.h") then
-        add_defines("launcher", "GUILITE_ON", "TMC_HAS_MODERN_LAUNCHER=1")
-        add_includedirs("libs/tmc-Modern-Launcher/include")
-        add_includedirs("libs/tmc-Modern-Launcher/3p")
-        add_rules("utils.bin2c", {extensions = {".png"}})
-        add_files("libs/tmc-Modern-Launcher/assets/github.png", {rule = "utils.bin2c", nozeroend = true})
-        add_files("libs/tmc-Modern-Launcher/src/launcher_github_icon.cpp")
-        add_files("libs/tmc-Modern-Launcher/src/tmc_launcher.cpp")
-        add_files("port/port_launcher_bootstrap.cpp")
-    end
-
     add_files("port/port_main.c")
     add_files("port/port_android_log.c") -- stderr->logcat bridge (no-op off Android)
     add_files("port/port_audio.c")
@@ -731,6 +715,7 @@ target("tmc_pc")
     add_rules("utils.bin2c", {extensions = {".png"}})
     add_files("docs/picori-logo.png", {rule = "utils.bin2c", nozeroend = true})
     add_files("port/port_tts.cpp")
+    add_files("port/port_tts_text.c")
     add_files("port/port_a11y_cues.c")     -- accessibility audio cues (surroundings scan, F10)
     add_files("port/port_a11y_audio.c")    -- spatialized tone cues (audio-thread mixer)
     add_files("port/port_debug_actions.c")
@@ -752,7 +737,9 @@ target("tmc_pc")
     add_files("port/port_asset_pak_loader.cpp")
     add_files("port/port_exe_path.cpp")   -- shared executable-directory query (C++)
     add_files("port/port_debug_verbose.c")  -- per-frame log gate, env-controlled
+    add_files("port/port_macos_bundle.c")  -- Picori.app: data dir + defaults staging (no-op elsewhere)
     add_files("port/port_rom_picker.c")     -- SDL3 file picker when no ROM is found
+    add_files("port/port_rom_zip.c")        -- unzip a picked .zip ROM
     -- In-process randomizer (port/rando/); GPL-3.0 provenance is in THIRD-PARTY-LICENSES.md.
     add_files("port/rando/rando.cpp")
     add_files("port/rando/rando_logic.cpp")
@@ -782,6 +769,7 @@ target("tmc_pc")
         add_files("port/port_repro_roll_macro.c") -- roll-attack macro e2e test (TMC_REPRO_ROLL_MACRO)
         add_files("port/port_repro_npc_talk.c") -- NPC-talk e2e test (TMC_REPRO_NPC_TALK)
         add_files("port/port_repro_itemget.c") -- item-get perf repro (TMC_REPRO_ITEMGET)
+        add_files("port/port_repro_audio.c") -- offline audio audit (TMC_AUDIO_AUDIT)
     end
     -- Link the asset extractor implementation directly so tmc_pc can
     -- run extraction in-process at startup (no shell-out) and share
@@ -1015,7 +1003,7 @@ target("tmc_pc")
         end
         -- dbghelp: SymInitialize / SymFromAddr used by port_bugreport.cpp's
         -- WriteBacktraceWindows() for symbol resolution in the crash handler.
-        add_syslinks("winhttp", "winpthread", "dbghelp")
+        add_syslinks("winhttp", "winpthread", "dbghelp", "crypt32")
     end
     
     -- Math library
@@ -1149,6 +1137,14 @@ target("rng_golden_test")
     set_targetdir("build/pc")
     add_includedirs("port")
     add_files("port/port_rng_golden_test.c")
+target_end()
+
+target("tts_text_test")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    set_targetdir("build/pc")
+    add_files("port/port_tts_text.c", "port/port_tts_text_test.c")
 target_end()
 
 

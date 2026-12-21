@@ -71,7 +71,7 @@ typedef struct {
 bool Port_TTS_Init(void);
 void Port_TTS_Shutdown(void);
 
-/* Core. */
+/* Core. Speech text and voice names are UTF-8. */
 void Port_TTS_Speak(const char* text, const PortTtsOptions* opts);
 void Port_TTS_Stop(void);
 void Port_TTS_Pause(void);

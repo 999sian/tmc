@@ -285,16 +285,8 @@ def check_deps(non_interactive: bool = False) -> bool:
 
     # Git submodules
     #
-    # The xmake build gates optional submodules (tmc-Modern-Launcher,
-    # tmc-Android-Experimental — both private MatheoVignaud repos) on
-    # working-tree presence, so a fork without push access to those
-    # repos still builds tmc_pc fine. The software PPU is now vendored
-    # in-tree (port/ppu), so only VirtuaAPU remains build-blocking; fetch
-    # the others best-effort and continue on failure (private clone returns
-    # "could not read Username for https://github.com" when no PAT is
-    # configured — that's expected on public forks). Matches the workflow's
-    # no-token path in .github/workflows/_build.yaml.
-    virtua = REPO_ROOT / "libs" / "VirtuaAPU"
+    # The software PPU is vendored in-tree (port/ppu), so only VirtuaAPU is
+    # required as a submodule.
     REQUIRED_SUBMODULES = {"libs/VirtuaAPU"}
 
     submodule_paths = []
@@ -521,6 +513,15 @@ def _invalidate_region_caches(dist_dir: Path, fingerprint: str) -> None:
                 cache.unlink()
             elif cache.is_dir():
                 shutil.rmtree(cache)
+
+def stage_recomplauncher_manifest(dist_dir: Path) -> None:
+    """Ship the RecompLauncher manifest next to the staged executable."""
+    source = REPO_ROOT / "recomplauncher.json"
+    target = dist_dir / "recomplauncher.json"
+    if not source.is_file():
+        return
+    shutil.copy2(source, target)
+    ok(f"recomplauncher.json → {target.relative_to(REPO_ROOT)}")
 
 def stage_voxel_shapes(dist_dir: Path) -> None:
     """Ship the 3D view's default tile shapes, merged under a local copy.
@@ -763,6 +764,7 @@ def build_version(version: str, env: dict, non_interactive: bool = False,
         # binary by tools/generate_sounds_embed.py) handles audio.
         stage_rando_logic(dist_dir)
         stage_voxel_shapes(dist_dir)
+        stage_recomplauncher_manifest(dist_dir)
         info("Slim mode — ROM assets/, assets_src/, and sounds.json are NOT copied.")
         info("tmc_pc will self-extract assets on first launch using the embedded extractor.")
         (dist_dir / ".assets_fingerprint").write_text(assets_fingerprint + "\n")
@@ -797,6 +799,7 @@ def build_version(version: str, env: dict, non_interactive: bool = False,
                 shutil.copytree(Path(backup_dir) / rel, dist_dir / rel, dirs_exist_ok=True)
     stage_rando_logic(dist_dir)
     stage_voxel_shapes(dist_dir)
+    stage_recomplauncher_manifest(dist_dir)
 
     sounds_src = REPO_ROOT / "assets" / "sounds.json"
     if sounds_src.exists():
@@ -810,6 +813,26 @@ def build_version(version: str, env: dict, non_interactive: bool = False,
 
     (dist_dir / ".assets_fingerprint").write_text(assets_fingerprint + "\n")
     return dst_bin
+
+def tmc_pc_version() -> str:
+    """TMC_PC_VERSION from xmake.lua (`local TMC_PC_VERSION = "x.y.z"`)."""
+    import re
+    m = re.search(r'^local TMC_PC_VERSION = "([^"]+)"', (REPO_ROOT / "xmake.lua").read_text(), re.MULTILINE)
+    return m.group(1) if m else "0.0.0"
+
+def make_macos_app(exe: Path) -> Optional[Path]:
+    """Wrap dist/<version>/tmc_pc into dist/<version>/Picori.app."""
+    sys.path.insert(0, str(REPO_ROOT / "tools"))
+    try:
+        import make_macos_app as bundler
+        app = bundler.build_app(exe, exe.parent / "Picori.app", tmc_pc_version())
+    except Exception as e:
+        warn(f"Picori.app not created: {e}")
+        return None
+    finally:
+        sys.path.pop(0)
+    ok(f"App bundle →  {app.relative_to(REPO_ROOT)}")
+    return app
 
 # ── Main ──────────────────────────────────────────────────────────────────────
 
@@ -948,6 +971,13 @@ def main():
         results[v] = build_version(v, env, non_interactive=non_interactive, slim=slim,
                                    multi_region=not single_region)
 
+    apps = {}
+    if PLATFORM == "Darwin":
+        section("macOS app bundle")
+        for v, exe in results.items():
+            if exe:
+                apps[v] = make_macos_app(exe)
+
     section("Done")
     any_ok = False
     for v, exe in results.items():
@@ -960,6 +990,8 @@ def main():
             info(f"    cd {rel}")
             run_cmd = f".\\{EXE_NAME}" if PLATFORM == "Windows" else f"./{EXE_NAME}"
             info(f"    {run_cmd}")
+            if apps.get(v):
+                info(f"  or open {apps[v].relative_to(REPO_ROOT)} (data: ~/Library/Application Support/Picori)")
             blank()
         else:
             err(f"{v} — build failed")

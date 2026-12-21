@@ -10,6 +10,19 @@
 
 #include <math.h>
 
+#ifdef _MSC_VER
+#include <intrin.h>
+static inline uint32_t a11y_atomic_load_u32(const uint32_t* p) {
+    return (uint32_t)_InterlockedOr((volatile long*)p, 0);
+}
+static inline void a11y_atomic_store_u32(uint32_t* p, uint32_t v) {
+    _InterlockedExchange((volatile long*)p, (long)v);
+}
+#else
+#define a11y_atomic_load_u32(p) __atomic_load_n(p, __ATOMIC_ACQUIRE)
+#define a11y_atomic_store_u32(p, v) __atomic_store_n(p, v, __ATOMIC_RELEASE)
+#endif
+
 /* Must match Port_Audio's output rate (port_audio.c PORT_AUDIO_SAMPLE_RATE). */
 #define A11Y_SAMPLE_RATE 48000
 #define A11Y_MAX_VOICES  8
@@ -42,9 +55,9 @@ typedef struct {
 static Voice sVoices[A11Y_MAX_VOICES]; /* audio-thread private */
 
 void Port_A11yAudio_Beep(float pan, float freqHz, int durationMs, float gain, A11yWave wave) {
-    uint32_t head = __atomic_load_n(&sHead, __ATOMIC_RELAXED);
+    uint32_t head = a11y_atomic_load_u32(&sHead);
     uint32_t next = (head + 1u) % A11Y_CMD_RING;
-    if (next == __atomic_load_n(&sTail, __ATOMIC_ACQUIRE))
+    if (next == a11y_atomic_load_u32(&sTail))
         return; /* ring full — drop the cue rather than block */
 
     if (pan < -1.0f) pan = -1.0f;
@@ -61,7 +74,7 @@ void Port_A11yAudio_Beep(float pan, float freqHz, int durationMs, float gain, A1
     sRing[head].gain = gain;
     sRing[head].durationMs = durationMs;
     sRing[head].wave = (int)wave;
-    __atomic_store_n(&sHead, next, __ATOMIC_RELEASE);
+    a11y_atomic_store_u32(&sHead, next);
 }
 
 static void A11yAudio_StartVoice(const ToneCmd* c) {
@@ -94,8 +107,8 @@ static inline float A11yAudio_Osc(int wave, double phase) {
 }
 
 void Port_A11yAudio_Mix(int16_t* buf, int frames) {
-    uint32_t tail = __atomic_load_n(&sTail, __ATOMIC_RELAXED);
-    uint32_t head = __atomic_load_n(&sHead, __ATOMIC_ACQUIRE);
+    uint32_t tail = a11y_atomic_load_u32(&sTail);
+    uint32_t head = a11y_atomic_load_u32(&sHead);
     int vi;
 
     /* Drain queued requests into free voices. */
@@ -103,7 +116,7 @@ void Port_A11yAudio_Mix(int16_t* buf, int frames) {
         A11yAudio_StartVoice(&sRing[tail]);
         tail = (tail + 1u) % A11Y_CMD_RING;
     }
-    __atomic_store_n(&sTail, tail, __ATOMIC_RELEASE);
+    a11y_atomic_store_u32(&sTail, tail);
 
     for (vi = 0; vi < A11Y_MAX_VOICES; vi++) {
         Voice* v = &sVoices[vi];

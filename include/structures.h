@@ -28,14 +28,6 @@ typedef struct {
 #endif
 
 typedef struct {
-    u8 unk_00;
-    u8 unk_01;
-    u8 unk_02[0xE];
-} struct_02000040;
-
-extern struct_02000040 gUnk_02000040;
-
-typedef struct {
     s32 signature;
     u8 field_0x4;
     u8 listenForKeyPresses;

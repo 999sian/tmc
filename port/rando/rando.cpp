@@ -3441,18 +3441,22 @@ extern "C" bool Rando_OverrideLocationKey(uint32_t location_key, uint8_t* type, 
     return false;
 }
 
-extern "C" bool Rando_ActivateTable(uint64_t seed, RandomizerSettings settings, const uint16_t* table,
+extern "C" bool Rando_ActivateTable(uint64_t seed, const RandomizerSettings* settings, const uint16_t* table,
                                     const uint8_t* subtype_table, size_t count) {
     EnsureInitialized();
-    if (ActivateSeed(seed, &settings, table, subtype_table, count) != RANDO_OK)
+    if (settings == NULL)
+        return false;
+    if (ActivateSeed(seed, settings, table, subtype_table, count) != RANDO_OK)
         return false;
     sRestoredSeed = true;
     return true;
 }
 
-extern "C" bool Rando_ActivateLogicTable(uint64_t seed, RandomizerSettings settings, const uint16_t* table,
+extern "C" bool Rando_ActivateLogicTable(uint64_t seed, const RandomizerSettings* settings, const uint16_t* table,
                                            const uint8_t* subtype_table, size_t count, uint64_t fingerprint) {
     EnsureInitialized();
+    if (settings == NULL)
+        return false;
     if (!RandoLogic_IsLoaded() || fingerprint != RandoLogic_SourceFingerprint())
         return false;
 #ifdef PC_PORT
@@ -3460,7 +3464,7 @@ extern "C" bool Rando_ActivateLogicTable(uint64_t seed, RandomizerSettings setti
         return false;
 #endif
     Rando_Keymap_Apply();
-    if (ActivateLogicSeed(seed, &settings, table, subtype_table, count, fingerprint) != RANDO_OK)
+    if (ActivateLogicSeed(seed, settings, table, subtype_table, count, fingerprint) != RANDO_OK)
         return false;
     sRestoredSeed = true;
     return true;

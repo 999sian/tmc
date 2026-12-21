@@ -23,6 +23,9 @@
 #include "subtask.h"
 #include "ui.h"
 #include "affine.h"
+#ifdef PC_PORT
+#include <math.h>
+#endif
 #include "pauseMenu.h"
 #include "fade.h"
 #ifdef PC_PORT
@@ -703,7 +706,7 @@ void sub_080A4DB8(u32 param_1) {
         if (tab_name) {
             PortTtsOptions opts = { 0 };
             opts.priority = PORT_TTS_PRIO_URGENT;
-            opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+            opts.rate = opts.pitch = opts.volume = NAN;
             opts.dedupe = false;
             Port_TTS_Speak(tab_name, &opts);
         }

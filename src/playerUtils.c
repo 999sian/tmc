@@ -736,11 +736,27 @@ bool32 IsItemActiveByInput(ItemBehavior* this, PlayerInputState input) {
     /* If the player is firing this item via a soft-slot (X/Y/L2/R2),
      * report it as if it were B-equipped so charged-hold semantics
      * (Gust Jar, Bow) and held-state checks (Lantern) still work. */
-    if (Port_SoftSlots_IsBHeld() && Port_SoftSlots_GetEffectiveBItem(0xFF) == id) {
-        return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+    if (Port_SoftSlots_IsBHeld()) {
+        u32 eff = Port_SoftSlots_GetEffectiveBItem(0xFF);
+        if (eff == id || (id == ITEM_LANTERN_ON && eff == ITEM_LANTERN_OFF)) {
+            return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+        }
+        /* Do not let the soft-slot's synthesized INPUT_USE_ITEM2 trigger or
+         * extinguish whatever happens to be equipped on SLOT_B. */
+        if (stats->equipped[SLOT_A] == id) {
+            return (INPUT_USE_ITEM1 & input) ? TRUE : FALSE;
+        }
+        return FALSE;
     }
-    if (Port_RollAttackMacro_IsBHeld() && Port_RollAttackMacro_GetEffectiveBItem(0xFF) == id) {
-        return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+    if (Port_RollAttackMacro_IsBHeld()) {
+        u32 eff = Port_RollAttackMacro_GetEffectiveBItem(0xFF);
+        if (eff == id) {
+            return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+        }
+        if (stats->equipped[SLOT_A] == id) {
+            return (INPUT_USE_ITEM1 & input) ? TRUE : FALSE;
+        }
+        return FALSE;
     }
 #endif
     if (stats->equipped[SLOT_A] == id) {
@@ -2182,7 +2198,7 @@ void sub_08079520(Entity* this) {
     }
 }
 
-u32 sub_0807953C(void) {
+u32 PlayerInputPressed(void) {
     u32 tmp = INPUT_ANY_DIRECTION | INPUT_CONTEXT | INPUT_CANCEL | INPUT_INTERACT;
     return gPlayerState.playerInput.newInput & tmp;
 }
@@ -3905,13 +3921,17 @@ bool32 sub_0807BD14(Entity* this, u32 scrollDirection) {
     if (room != 0xff) {
 #if defined(PC_PORT) && MODE1_GBA_WIDTH > 240
         extern int Port_Widescreen_EffectiveViewWidth(void);
+        extern void Port_Widescreen_RollBegin(void);
         const int wasWide = Port_Widescreen_EffectiveViewWidth() > 240;
+        /* Snapshot the departing room while its bounds/maps are still live. */
+        Port_Widescreen_RollBegin();
 #endif
         gRoomControls.scrollAction = 2;
 #if defined(PC_PORT) && MODE1_GBA_WIDTH > 240
-        /* Rolling VRAM transitions carry only 240 pixels. Reframe against
-         * the departing room before its bounds/map are replaced below.
-         * Scroll2Sub0 then fills the native outgoing tilemap. */
+        /* Reframe against the departing room before its bounds/map are
+         * replaced below, at the width the transition runs at (wide when the
+         * two-room composite is available, else native). Scroll2Sub0 then
+         * fills the outgoing tilemap. */
         if (wasWide) {
             sub_080809D4();
         }
@@ -4177,6 +4197,12 @@ void LoadRoomGfx(void) {
     if (clearBottomMap || roomControls->area == AREA_PALACE_OF_WINDS_BOSS) {
         roomControls->scroll_flags |= 1;
     }
+#ifdef PC_PORT
+    {
+        extern void Port_Widescreen_RescanRoomContent(void);
+        Port_Widescreen_RescanRoomContent();
+    }
+#endif
 
     switch (roomControls->area) {
         case AREA_MINISH_HOUSE_INTERIORS:

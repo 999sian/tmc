@@ -25,9 +25,47 @@ struct Bind {
      * not buttons, so the bind table allows binding to an axis. A value
      * past kAxisThreshold counts as "pressed". */
     SDL_GamepadAxis axis = SDL_GAMEPAD_AXIS_INVALID;
+    /* Which way the axis has to travel to count as pressed: +1 for the
+     * positive half, -1 for the negative half.
+     *
+     * Sticks are bipolar — LEFTX reads negative pushed left and positive
+     * pushed right — so an axis alone does not identify an input. Without
+     * this the whole bind path tested `value > threshold` and only ever
+     * saw the positive half, which is why binding a stick in the Controls
+     * tab could capture Right and Down but never Left or Up.
+     *
+     * Triggers are unipolar positive, so +1 is the default and every
+     * previously-saved `SDL_AXIS:` binding keeps its exact behaviour. */
+    Sint8 axisDir = 1;
 };
 
+/* True when `value` is past the threshold on the half `dir` selects. */
+constexpr bool AxisPastThreshold(int value, Sint8 dir, Sint16 threshold) {
+    return dir < 0 ? (value < -(int)threshold) : (value > (int)threshold);
+}
+
 constexpr Sint16 kAxisThreshold = 16384;
+/* Stick halves: left/up reads negative. The old `value > threshold` test
+ * could never see them. */
+static_assert(AxisPastThreshold(-20000, -1, kAxisThreshold), "negative half fires on a negative push");
+static_assert(!AxisPastThreshold(-20000, 1, kAxisThreshold), "positive half ignores a negative push");
+static_assert(AxisPastThreshold(20000, 1, kAxisThreshold), "positive half fires on a positive push");
+static_assert(!AxisPastThreshold(-10000, -1, kAxisThreshold), "a push inside the dead zone does not fire");
+
+/* Which half of an axis a value sits in: -1, +1, or 0 inside the dead zone. */
+constexpr Sint8 AxisZone(int value) {
+    return AxisPastThreshold(value, -1, kAxisThreshold) ? -1 : AxisPastThreshold(value, 1, kAxisThreshold) ? 1 : 0;
+}
+/* The half an axis just entered, or 0. Only a move into a new half is a
+ * press: an axis easing back from full tilt to just past the threshold
+ * stays in its half and must not read as a fresh press. */
+constexpr Sint8 AxisEntered(Sint8 prevZone, int value) {
+    return AxisZone(value) != prevZone ? AxisZone(value) : 0;
+}
+static_assert(AxisEntered(0, -20000) == -1, "pushing left from rest is a press");
+static_assert(AxisEntered(-1, -20000) == 0, "easing back from full left is not a press");
+static_assert(AxisEntered(-1, 20000) == 1, "flicking straight across to the other half is a press");
+static_assert(AxisEntered(1, 0) == 0, "returning to rest is not a press");
 
 struct Def {
     PortInput input;
@@ -78,15 +116,14 @@ u32 sAutosaveIntervalMs = 60000;
 PortTouchScheme sTouchScheme = PORT_TOUCH_SCHEME_JOYSTICK;
 float sTouchScale = 1.0f;   /* multiplies the touch layout unit  */
 float sTouchOpacity = 1.0f; /* multiplies every control's alpha  */
-/* Widescreen reveal default-ON for desktop, OFF for Android. Widescreen
- * draws ~60% more scanline pixels (384x160 vs 240x160), which crushes
- * low-end ARM chips. Console-Parity still forces this off; native-240
- * builds ignore it. */
-#ifdef __ANDROID__
-bool sWidescreenEnabled = false;
-#else
+/* Widescreen reveal default-ON everywhere. It draws up to ~60% more
+ * scanline pixels (384x160 vs 240x160), which is why this was once off for
+ * Android — but the width tracks the window's aspect rather than always
+ * running the full 384 (Port_Widescreen_TargetViewWidth), so a 16:9 handheld
+ * pays ~18% rather than 60%. Anyone it does cost can turn it off in the
+ * F8 menu; native-240 builds ignore this flag entirely.
+ * Console-Parity still forces it off. */
 bool sWidescreenEnabled = true;
-#endif
 /* Console-Parity mode. When true the port suppresses every feature that
  * gives the player an edge over real GBA hardware, so a run is provably
  * console-equivalent: sub-frame input edge leniency off, save-states inert,
@@ -114,12 +151,24 @@ int sPreferredLanguage = -1;
  * blurred ambient fill so no scene shows dead black bars. "black" restores
  * the historical plain-bars look. */
 PortAspectMode sAspectMode = PORT_ASPECT_NATIVE_3_2;
+#ifdef __ANDROID__
+PortBgFill sBgFill = PORT_BG_FILL_BLACK; /* "blurred" reads as glitchy duplicated tiles on real widescreen panels */
+#else
 PortBgFill sBgFill = PORT_BG_FILL_BLURRED_FRAME;
+#endif
 u8 sBgFillR = 0, sBgFillG = 0, sBgFillB = 0;
 /* Renderer backend selection — read once at PPU init; menu writes
  * here but a restart is needed to apply because the window's
  * swapchain owner is set once and is not live-switchable. */
+#ifdef __ANDROID__
+/* "Auto" picks the SDL_GPU/Vulkan backend on capable Adreno GPUs (e.g. AYN
+ * Thor), whose ImGui/swapchain path has an unresolved resize bug that leaves
+ * everything past the pre-fullscreen window width unpainted. Force the
+ * SDL_Renderer path until that's fixed upstream. */
+PortRenderBackend sRenderBackend = PORT_RENDER_BACKEND_SOFTWARE;
+#else
 PortRenderBackend sRenderBackend = PORT_RENDER_BACKEND_AUTO;
+#endif
 bool sTtsEnabled = false;
 float sTtsRate = 0.5f;
 float sTtsPitch = 0.5f;
@@ -161,17 +210,28 @@ float sLcdPersistRho = 0.35f;  /* persistence: fraction of prev frame kept */
 bool sRibbonCfg = true;        /* F8 menu style: ribbon (true) vs classic */
 bool sMenuHintSeen = false;    /* set once the F8/settings menu is first opened */
 float sMasterVolume = 1.0f;    /* game master volume [0,1]; 1.0 = unchanged */
+float sMusicVolume = 1.0f;     /* music bus volume [0,1] */
+float sSfxVolume = 1.0f;       /* sfx bus volume [0,1] */
+bool sMusicMuted = false;
+bool sSfxMuted = false;
+bool sConfirmQuit = true;      /* prompt Save & Quit on close/quit */
+int sMenuNintendoLayout = 0;   /* 0=auto, 1=Nintendo, 2=standard */
 bool sHoldAdvanceText = false; /* hold an advance key to keep paging text */
 bool sHdDialogue = false;
 bool sMenuArtBackground = true;
 bool sRollAttackMacroEnabled = true;
+#ifdef __ANDROID__
+bool sFullscreen = true; /* no windowed mode on a handheld; avoid a visible nav bar */
+#else
 bool sFullscreen = false;
+#endif
 bool sFullscreenHideCursor = true; /* hide the OS cursor while fullscreen */
 /* Persisted equivalent of TMC_AUTOPLAY: skip the prelaunch Play screen (and,
  * via the same env var, the update-check dialog) on every launch. --skip-launcher
  * and this config both work by setting TMC_AUTOPLAY=1 in-process (port_main.c) —
  * see docs/env-vars.md. */
 bool sSkipLauncher = false;
+bool sPauseOnMenuOpen = false; /* freeze the game world while F8 is open */
 float sAnalogDeadzone = 0.30f;     /* 360° stick deadzone magnitude [0..0.95] */
 std::string sShaderPreset;         /* path to active .glslp, empty = none */
 unsigned sRebornFeatures = 0;      /* bitmask of enabled Reborn features */
@@ -215,6 +275,11 @@ int sCapturingInput = -1;
  * (multiple bindings per action); false = replace. Set by BeginAddBinding /
  * BeginCaptureBinding respectively. */
 bool sCaptureAppend = false;
+/* Last half each axis sat in, and the half the current event's axis just
+ * entered (0 if none). Fed once per event by Port_Config_TrackAxisEvent.
+ * chisle: keyed by axis only; key by gamepad id too if two pads fight. */
+Sint8 sAxisZone[SDL_GAMEPAD_AXIS_COUNT] = {};
+Sint8 sAxisEnteredDir = 0;
 /* Edge-detection cache. Set when the corresponding SDL key/button event
  * arrives during the frame; cleared by Port_Config_ClearInputEdges()
  * after KEYINPUT is committed. Catches sub-frame taps (press+release
@@ -270,11 +335,7 @@ struct ScaleCfg {
 const BoolCfg kBoolCfg[] = {
     { "port_settings_menu", &sPortSettingsMenuEnabled, true },
     { "autosave_enabled", &sAutosaveEnabled, true },
-#ifdef __ANDROID__
-    { "widescreen_enabled", &sWidescreenEnabled, false },
-#else
     { "widescreen_enabled", &sWidescreenEnabled, true },
-#endif
     { "console_parity", &sConsoleParity, false },
     { "decouple_render", &sDecoupleRender, true },
     { "show_fps", &sShowFps, false },
@@ -305,9 +366,17 @@ const BoolCfg kBoolCfg[] = {
     { "hd_dialogue", &sHdDialogue, false },
     { "menu_art_background", &sMenuArtBackground, true },
     { "roll_attack_macro", &sRollAttackMacroEnabled, true },
+#ifdef __ANDROID__
+    { "fullscreen", &sFullscreen, true },
+#else
     { "fullscreen", &sFullscreen, false },
+#endif
     { "fullscreen_hide_cursor", &sFullscreenHideCursor, true },
     { "skip_launcher", &sSkipLauncher, false },
+    { "pause_on_menu_open", &sPauseOnMenuOpen, false },
+    { "music_muted", &sMusicMuted, false },
+    { "sfx_muted", &sSfxMuted, false },
+    { "confirm_quit", &sConfirmQuit, true },
     { "rando_enabled", &sRandoEnabled, false },
     { "rando_glitchless", &sRandoGlitchless, true },
     { "rando_obscure", &sRandoObscure, false },
@@ -329,6 +398,7 @@ const IntCfg kIntCfg[] = {
     { "rando_item_pool", &sRandoItemPool, 0 },          { "rando_tunic_color", &sRandoTunicColor, 0 },
     { "rando_heart_color", &sRandoHeartColor, 0 },      { "rando_tricks", &sRandoTricks, 0 },
     { "rando_accessibility", &sRandoAccessibility, 0 }, { "voxel_pitch", &sVoxelPitch, 50 },
+    { "menu_nintendo_layout", &sMenuNintendoLayout, 0 },
 };
 const StrCfg kStrCfg[] = {
     { "upscale_method", &sUpscaleMethod, "nearest" },
@@ -346,12 +416,24 @@ const FloatCfg kFloatCfg[] = {
     { "practice_slowmo", &sPracticeSlowmo, 1.0 },
     { "lcd_persistence_rho", &sLcdPersistRho, 0.35 },
     { "master_volume", &sMasterVolume, 1.0 },
+    { "music_volume", &sMusicVolume, 1.0 },
+    { "sfx_volume", &sSfxVolume, 1.0 },
     { "analog_deadzone", &sAnalogDeadzone, 0.30 },
 };
 const ScaleCfg kScaleCfg[] = {
     { "window_scale", &sScale, 3, 1, 10 },
     { "internal_scale", &sInternalScale, 1, 1, 10 },
 };
+
+/* Platform defaults shared by DefaultsJson() and the missing-key fallbacks in
+ * Port_Config_Load, so an older config.json without these keys still gets them. */
+#ifdef __ANDROID__
+constexpr const char* kDefaultBgFill = "black";
+constexpr const char* kDefaultRenderBackend = "software";
+#else
+constexpr const char* kDefaultBgFill = "blurred";
+constexpr const char* kDefaultRenderBackend = "auto";
+#endif
 
 nlohmann::json DefaultsJson(void) {
     nlohmann::json j;
@@ -370,9 +452,9 @@ nlohmann::json DefaultsJson(void) {
     j["autosave_interval_ms"] = 60000;
     j["touch_scheme"] = "joystick";
     j["aspect_mode"] = "native";
-    j["bg_fill"] = "blurred";
+    j["bg_fill"] = kDefaultBgFill;
     j["bg_fill_color"] = { 0, 0, 0 };
-    j["render_backend"] = "auto";
+    j["render_backend"] = kDefaultRenderBackend;
     /* reborn_features is intentionally absent — its presence is the signal
      * to override the compile-time feature defaults. */
     j["bindings"] = nlohmann::json::object();
@@ -392,6 +474,10 @@ void AddBind(PortInput input, const std::string& name) {
         sBinds[input].push_back(b);
     } else if (name.rfind("SDL_GAMEPAD:", 0) == 0) {
         b.pad = static_cast<SDL_GamepadButton>(std::strtoul(name.c_str() + 12, nullptr, 0));
+        sBinds[input].push_back(b);
+    } else if (name.rfind("SDL_AXIS-:", 0) == 0) {
+        b.axis = static_cast<SDL_GamepadAxis>(std::strtoul(name.c_str() + 10, nullptr, 0));
+        b.axisDir = -1;
         sBinds[input].push_back(b);
     } else if (name.rfind("SDL_AXIS:", 0) == 0) {
         b.axis = static_cast<SDL_GamepadAxis>(std::strtoul(name.c_str() + 9, nullptr, 0));
@@ -468,6 +554,32 @@ T JsonValue(const nlohmann::json& j, const char* key, const T& fallback) {
 /* Serialize a Bind to the config.json token shape (`SDLK:0x...`,
  * `SDL_GAMEPAD:0x...`, `SDL_AXIS:0x...`). Shared by the capture/persist
  * path and (under launcher) the rebind writers. */
+/* Human-readable name for an axis binding. Sticks get the direction the
+ * player actually pushed ("Left Stick Left") rather than the raw SDL axis
+ * ("leftx"), which on its own names two opposite inputs. Triggers and any
+ * unknown axis fall back to the SDL name plus a +/- marker. */
+void FormatAxisName(SDL_GamepadAxis axis, Sint8 dir, char* out, size_t cap) {
+    const bool neg = dir < 0;
+    const char* stick = nullptr;
+    switch (axis) {
+        case SDL_GAMEPAD_AXIS_LEFTX:  stick = neg ? "Left Stick Left" : "Left Stick Right"; break;
+        case SDL_GAMEPAD_AXIS_LEFTY:  stick = neg ? "Left Stick Up" : "Left Stick Down"; break;
+        case SDL_GAMEPAD_AXIS_RIGHTX: stick = neg ? "Right Stick Left" : "Right Stick Right"; break;
+        case SDL_GAMEPAD_AXIS_RIGHTY: stick = neg ? "Right Stick Up" : "Right Stick Down"; break;
+        default: break;
+    }
+    if (stick) {
+        std::snprintf(out, cap, "%s", stick);
+        return;
+    }
+    const char* nm = SDL_GetGamepadStringForAxis(axis);
+    if (nm && nm[0] != '\0') {
+        std::snprintf(out, cap, "%s%s", nm, neg ? " -" : "");
+    } else {
+        std::snprintf(out, cap, "axis %u%s", static_cast<unsigned>(axis), neg ? " -" : "");
+    }
+}
+
 std::string FormatBindForJson(const Bind& b) {
     char buf[40];
     if (b.key != SDLK_UNKNOWN) {
@@ -475,7 +587,8 @@ std::string FormatBindForJson(const Bind& b) {
     } else if (b.pad != SDL_GAMEPAD_BUTTON_INVALID) {
         std::snprintf(buf, sizeof(buf), "SDL_GAMEPAD:0x%08x", (unsigned)b.pad);
     } else if (b.axis != SDL_GAMEPAD_AXIS_INVALID) {
-        std::snprintf(buf, sizeof(buf), "SDL_AXIS:0x%08x", (unsigned)b.axis);
+        std::snprintf(buf, sizeof(buf), b.axisDir < 0 ? "SDL_AXIS-:0x%08x" : "SDL_AXIS:0x%08x",
+                      (unsigned)b.axis);
     } else {
         return std::string();
     }
@@ -549,12 +662,7 @@ static void FormatBindingsLineImpl(PortInput input, char* out, size_t outCap, bo
                 std::snprintf(piece, sizeof(piece), "pad btn %u", static_cast<unsigned>(b.pad));
             }
         } else if (b.axis != SDL_GAMEPAD_AXIS_INVALID) {
-            const char* nm = SDL_GetGamepadStringForAxis(b.axis);
-            if (nm && nm[0] != '\0') {
-                std::snprintf(piece, sizeof(piece), "%s", nm);
-            } else {
-                std::snprintf(piece, sizeof(piece), "axis %u", static_cast<unsigned>(b.axis));
-            }
+            FormatAxisName(b.axis, b.axisDir, piece, sizeof(piece));
         }
         if (piece[0] == '\0') {
             continue;
@@ -748,7 +856,7 @@ extern "C" void Port_Config_Load(const char* path) {
             else
                 sAspectMode = PORT_ASPECT_NATIVE_3_2;
 
-            std::string bf = JsonValue(j, "bg_fill", std::string("blurred"));
+            std::string bf = JsonValue(j, "bg_fill", std::string(kDefaultBgFill));
             for (char& c : bf) {
                 if (c >= 'A' && c <= 'Z')
                     c = static_cast<char>(c - 'A' + 'a');
@@ -775,7 +883,7 @@ extern "C" void Port_Config_Load(const char* path) {
             }
         }
         {
-            std::string rb = JsonValue(j, "render_backend", std::string("auto"));
+            std::string rb = JsonValue(j, "render_backend", std::string(kDefaultRenderBackend));
             for (char& c : rb) {
                 if (c >= 'A' && c <= 'Z')
                     c = static_cast<char>(c - 'A' + 'a');
@@ -1360,8 +1468,9 @@ extern "C" void Port_Config_HandleEvent(const SDL_Event* e) {
         } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
             newBind.pad = (SDL_GamepadButton)e->gbutton.button;
             captured = true;
-        } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e->gaxis.value > kAxisThreshold) {
+        } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && sAxisEnteredDir != 0) {
             newBind.axis = (SDL_GamepadAxis)e->gaxis.axis;
+            newBind.axisDir = sAxisEnteredDir;
             captured = true;
         }
         if (captured) {
@@ -1378,7 +1487,8 @@ extern "C" void Port_Config_HandleEvent(const SDL_Event* e) {
                         const Bind& b = v[k];
                         const bool same = (newBind.key != SDLK_UNKNOWN && b.key == newBind.key) ||
                                           (newBind.pad != SDL_GAMEPAD_BUTTON_INVALID && b.pad == newBind.pad) ||
-                                          (newBind.axis != SDL_GAMEPAD_AXIS_INVALID && b.axis == newBind.axis);
+                                          (newBind.axis != SDL_GAMEPAD_AXIS_INVALID && b.axis == newBind.axis &&
+                                           b.axisDir == newBind.axisDir);
                         if (same) {
                             v.erase(v.begin() + (long)k);
                             changed = true;
@@ -1427,11 +1537,13 @@ extern "C" void Port_Config_HandleEvent(const SDL_Event* e) {
                 }
             }
         }
-    } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e->gaxis.value > kAxisThreshold) {
+    } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION &&
+               (e->gaxis.value > kAxisThreshold || e->gaxis.value < -kAxisThreshold)) {
         Port_TouchControls_NotifyGamepadUsed();
         for (size_t i = 0; i < PORT_INPUT_COUNT; i++) {
             for (const Bind& b : sBinds[i]) {
-                if (b.axis >= 0 && b.axis < SDL_GAMEPAD_AXIS_COUNT && b.axis == (SDL_GamepadAxis)e->gaxis.axis) {
+                if (b.axis >= 0 && b.axis < SDL_GAMEPAD_AXIS_COUNT && b.axis == (SDL_GamepadAxis)e->gaxis.axis &&
+                    AxisPastThreshold(e->gaxis.value, b.axisDir, kAxisThreshold)) {
                     sEdgePressed[i] = true;
                     break;
                 }
@@ -1486,6 +1598,14 @@ extern "C" bool Port_Config_InputEdgePressed(PortInput input) {
  * while game KEYINPUT is masked (e.g. closing the file-select setup
  * sidebar with its open button). Key repeats are ignored so a held key
  * fires once. */
+extern "C" void Port_Config_TrackAxisEvent(const SDL_Event* e) {
+    sAxisEnteredDir = 0;
+    if (e->type != SDL_EVENT_GAMEPAD_AXIS_MOTION || e->gaxis.axis >= SDL_GAMEPAD_AXIS_COUNT)
+        return;
+    sAxisEnteredDir = AxisEntered(sAxisZone[e->gaxis.axis], e->gaxis.value);
+    sAxisZone[e->gaxis.axis] = AxisZone(e->gaxis.value);
+}
+
 extern "C" bool Port_Config_EventIsInputDown(const SDL_Event* e, PortInput input) {
     if (input < 0 || input >= PORT_INPUT_COUNT) {
         return false;
@@ -1502,9 +1622,10 @@ extern "C" bool Port_Config_EventIsInputDown(const SDL_Event* e, PortInput input
                 return true;
             }
         }
-    } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && e->gaxis.value > kAxisThreshold) {
+    } else if (e->type == SDL_EVENT_GAMEPAD_AXIS_MOTION && sAxisEnteredDir != 0) {
         for (const Bind& b : sBinds[input]) {
-            if (b.axis >= 0 && b.axis < SDL_GAMEPAD_AXIS_COUNT && b.axis == (SDL_GamepadAxis)e->gaxis.axis) {
+            if (b.axis >= 0 && b.axis < SDL_GAMEPAD_AXIS_COUNT && b.axis == (SDL_GamepadAxis)e->gaxis.axis &&
+                b.axisDir == sAxisEnteredDir) {
                 return true;
             }
         }
@@ -1547,7 +1668,8 @@ extern "C" bool Port_Config_InputPressed(PortInput input) {
                 Port_TouchControls_NotifyGamepadUsed();
                 return true;
             }
-            if (b.axis >= 0 && b.axis < SDL_GAMEPAD_AXIS_COUNT && SDL_GetGamepadAxis(pad, b.axis) > kAxisThreshold) {
+            if (b.axis >= 0 && b.axis < SDL_GAMEPAD_AXIS_COUNT &&
+                AxisPastThreshold(SDL_GetGamepadAxis(pad, b.axis), b.axisDir, kAxisThreshold)) {
                 Port_TouchControls_NotifyGamepadUsed();
                 return true;
             }
@@ -1641,11 +1763,9 @@ extern "C" void Port_Config_BindingLabel(PortInput input, int idx, char* out, in
         else
             std::snprintf(out, cap, "Pad button %d", (int)b.pad);
     } else if (b.axis != SDL_GAMEPAD_AXIS_INVALID) {
-        const char* name = SDL_GetGamepadStringForAxis(b.axis);
-        if (name && *name)
-            std::snprintf(out, cap, "Axis: %s", name);
-        else
-            std::snprintf(out, cap, "Pad axis %d", (int)b.axis);
+        char nm[48];
+        FormatAxisName(b.axis, b.axisDir, nm, sizeof(nm));
+        std::snprintf(out, cap, "Pad: %s", nm);
     }
 }
 
@@ -1969,6 +2089,87 @@ extern "C" void Port_Config_SetMasterVolume(float v) {
     sConfigJson["master_volume"] = (double)v;
     SaveConfig();
 }
+extern "C" float Port_Config_GetMusicVolume(void) {
+    return sMusicVolume;
+}
+extern "C" void Port_Config_SetMusicVolume(float v) {
+    if (v < 0.0f)
+        v = 0.0f;
+    if (v > 1.0f)
+        v = 1.0f;
+    sMusicVolume = v;
+    sConfigJson["music_volume"] = (double)v;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetSfxVolume(void) {
+    return sSfxVolume;
+}
+extern "C" void Port_Config_SetSfxVolume(float v) {
+    if (v < 0.0f)
+        v = 0.0f;
+    if (v > 1.0f)
+        v = 1.0f;
+    sSfxVolume = v;
+    sConfigJson["sfx_volume"] = (double)v;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetMusicMuted(void) {
+    return sMusicMuted;
+}
+extern "C" void Port_Config_SetMusicMuted(bool muted) {
+    sMusicMuted = muted;
+    sConfigJson["music_muted"] = muted;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetSfxMuted(void) {
+    return sSfxMuted;
+}
+extern "C" void Port_Config_SetSfxMuted(bool muted) {
+    sSfxMuted = muted;
+    sConfigJson["sfx_muted"] = muted;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetConfirmQuit(void) {
+    return sConfirmQuit;
+}
+extern "C" void Port_Config_SetConfirmQuit(bool on) {
+    sConfirmQuit = on;
+    sConfigJson["confirm_quit"] = on;
+    SaveConfig();
+}
+extern "C" int Port_Config_GetMenuNintendoLayout(void) {
+    return sMenuNintendoLayout;
+}
+extern "C" void Port_Config_SetMenuNintendoLayout(int mode) {
+    if (mode < 0 || mode > 2)
+        mode = 0;
+    sMenuNintendoLayout = mode;
+    sConfigJson["menu_nintendo_layout"] = mode;
+    SaveConfig();
+}
+extern "C" bool Port_Config_UseNintendoMenuLayout(void) {
+    if (sMenuNintendoLayout == 1)
+        return true;
+    if (sMenuNintendoLayout == 2)
+        return false;
+    for (SDL_Gamepad* pad : sPads) {
+        if (!pad)
+            continue;
+        if (SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A)
+            return true;
+        const SDL_GamepadType t = SDL_GetGamepadType(pad);
+        if (t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO ||
+            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT ||
+            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT ||
+            t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR) {
+            return true;
+        }
+    }
+    return false;
+}
+extern "C" SDL_Gamepad* Port_Config_PrimaryGamepad(void) {
+    return sPads.empty() ? nullptr : sPads[0];
+}
 extern "C" bool Port_Config_GetFullscreen(void) {
     return sFullscreen;
 }
@@ -1991,6 +2192,14 @@ extern "C" bool Port_Config_GetSkipLauncher(void) {
 extern "C" void Port_Config_SetSkipLauncher(bool on) {
     sSkipLauncher = on;
     sConfigJson["skip_launcher"] = on;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetPauseOnMenuOpen(void) {
+    return sPauseOnMenuOpen;
+}
+extern "C" void Port_Config_SetPauseOnMenuOpen(bool on) {
+    sPauseOnMenuOpen = on;
+    sConfigJson["pause_on_menu_open"] = on;
     SaveConfig();
 }
 extern "C" float Port_Config_GetAnalogDeadzone(void) {

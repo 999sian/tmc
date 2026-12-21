@@ -22,6 +22,7 @@
 #include "port_rom_stubs.h"
 #ifndef TMC_N64
 #include <SDL3/SDL.h>
+#include "port_rom_picker.h"
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,11 @@ extern long readlink(const char*, char*, unsigned long);
 
 u8* gRomData = NULL;
 static char sLoadedRomPath[4096];
+static bool sRomIsPatched = false;
+
+bool Port_Rom_IsPatched(void) {
+    return sRomIsPatched;
+}
 
 const char* Port_GetLoadedRomPath(void) {
     return sLoadedRomPath[0] ? sLoadedRomPath : NULL;
@@ -117,9 +123,54 @@ static FILE* TryOpenRom(const char** paths, int count, char* foundPath, int foun
  * Safe to call before SDL_CreateWindow — SDL_ShowSimpleMessageBox
  * accepts a NULL parent. Exported (declared in port_rom.h) so the
  * region cross-check in port_main.c can reuse it. */
+/* Recovery point for ROM-file failures — see port_rom.h. Inactive by
+ * default, so every existing Port_FatalRomError call site keeps its
+ * exit-on-failure behaviour unless a caller opts in. */
+static jmp_buf sRomRecoveryPoint;
+static int sRomRecoverable = 0;
+static char sRomErrorTitle[256];
+static char sRomErrorMessage[1024];
+
+jmp_buf* Port_Rom_RecoveryPoint(void) {
+    return &sRomRecoveryPoint;
+}
+
+void Port_Rom_SetRecoverable(int on) {
+    sRomRecoverable = on;
+}
+
+const char* Port_Rom_LastErrorTitle(void) {
+    return sRomErrorTitle[0] ? sRomErrorTitle : "Minish Cap PC Port - ROM error";
+}
+
+const char* Port_Rom_LastErrorMessage(void) {
+    return sRomErrorMessage[0] ? sRomErrorMessage : "The ROM could not be loaded.";
+}
+
+void Port_Rom_ResetForRetry(void) {
+    if (gRomData) {
+        free(gRomData);
+        gRomData = NULL;
+    }
+    gRomSize = 0;
+    sLoadedRomPath[0] = '\0';
+    sRomIsPatched = false;
+    /* sExtractedPages is cleared by Port_LoadRom on entry. */
+}
+
 void Port_FatalRomError(const char* title, const char* message) {
     fprintf(stderr, "ERROR: %s\n", message);
     fflush(stderr);
+
+    /* Recoverable: hand the message to the caller and unwind instead of
+     * killing the process. The caller owns the message box, so it can
+     * word the prompt around the ROM picker it is about to show. */
+    if (sRomRecoverable) {
+        snprintf(sRomErrorTitle, sizeof(sRomErrorTitle), "%s", title ? title : "");
+        snprintf(sRomErrorMessage, sizeof(sRomErrorMessage), "%s", message ? message : "");
+        sRomRecoverable = 0;
+        longjmp(sRomRecoveryPoint, 1);
+    }
 #ifndef TMC_N64
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, message, NULL);
     SDL_Quit();
@@ -176,8 +227,9 @@ const char* Port_FindBaseRomPath(void) {
 #define ROM_EXTRACT_DIR "rom_data"
 #define ROM_PAGE_SHIFT 12
 #define ROM_PAGE_SIZE (1u << ROM_PAGE_SHIFT)              /* 4096 */
-#define ROM_EXPECTED_SIZE 0x1000000u                      /* 16 MB USA ROM */
-#define ROM_MAX_PAGES (ROM_EXPECTED_SIZE / ROM_PAGE_SIZE) /* 4096 */
+#define ROM_EXPECTED_SIZE 0x1000000u                 /* 16 MB retail ROM */
+#define ROM_MAX_SIZE 0x2000000u                      /* 32 MB expanded/patched ROM */
+#define ROM_MAX_PAGES (ROM_MAX_SIZE / ROM_PAGE_SIZE) /* 8192 */
 
 /* Bitfield: 1 = page already extracted this session */
 static u8 sExtractedPages[ROM_MAX_PAGES / 8];
@@ -1313,26 +1365,31 @@ void Port_LoadRom(const char* path) {
         char usedPath[4096] = { 0 };
         FILE* f = NULL;
 
-        /* TMC_BASEROM overrides the probe list entirely (headless/CI and
+        /* The caller's path wins: it is either Port_FindBaseRomPath's
+         * answer (which already honours TMC_BASEROM) or a file the user
+         * just picked to replace one that failed to load. Letting the
+         * override or the region order win here would reload the bad
+         * file on every retry. */
+        if (path && path[0]) {
+            /* Opened as given: both sources are already resolved paths, so
+             * TryOpenRom's exe-dir pass could only swap in a different file. */
+            f = fopen(path, "rb");
+            if (f)
+                snprintf(usedPath, sizeof(usedPath), "%s", path);
+        }
+
+        /* TMC_BASEROM overrides the probe list (headless/CI and
          * multi-region verification, or a ROM kept outside the default
-         * locations). Checked BEFORE TryOpenRom because TryOpenRom's
-         * exe-dir prefix pass would otherwise match a bundled baserom.gba
-         * ahead of an absolute override path. */
+         * locations). Checked BEFORE the candidate list because
+         * TryOpenRom's exe-dir prefix pass would otherwise match a bundled
+         * baserom.gba ahead of an absolute override path. */
         const char* romOverride = getenv("TMC_BASEROM");
-        if (romOverride && romOverride[0]) {
+        if (!f && romOverride && romOverride[0]) {
             f = fopen(romOverride, "rb");
             if (f)
                 snprintf(usedPath, sizeof(usedPath), "%s", romOverride);
             else
                 fprintf(stderr, "TMC_BASEROM='%s' not openable; using probe list.\n", romOverride);
-        }
-
-        if (!f) {
-            /* Try caller-supplied path first */
-            if (path && path[0]) {
-                const char* singlePath[1] = { path };
-                f = TryOpenRom(singlePath, 1, usedPath, (int)sizeof(usedPath));
-            }
         }
         if (!f) {
             /* Try preferred region next */
@@ -1368,12 +1425,23 @@ void Port_LoadRom(const char* path) {
                              "Failed to allocate %u bytes for ROM.\n\n"
                              "The system is out of memory.",
                              gRomSize);
+                    /* Out of memory is not something a different ROM
+                     * file can fix, so this one always exits. */
+                    Port_Rom_SetRecoverable(0);
                     Port_FatalRomError("Minish Cap PC Port - ROM allocation failed", msg);
                 }
             }
             /* The extracted-pages pass may already have sized the buffer at
              * the full ROM length; a longer file (padded dump) is read up to
              * the buffer rather than being called "loaded" without a read. */
+            if (fileSize > gRomSize && fileSize <= ROM_MAX_SIZE) {
+                u8* grown = (u8*)realloc(gRomData, fileSize);
+                if (grown) {
+                    memset(grown + gRomSize, 0, fileSize - gRomSize);
+                    gRomData = grown;
+                    gRomSize = fileSize;
+                }
+            }
             if (fileSize > gRomSize) {
                 fprintf(stderr, "WARNING: ROM %s is %u bytes; reading only the first %u\n", usedPath, fileSize,
                         gRomSize);
@@ -1449,6 +1517,14 @@ void Port_LoadRom(const char* path) {
             : gRomRegion == ROM_REGION_JP ? "JP"
                                           : "USA",
             R->gameCode);
+#ifndef TMC_N64
+    sRomIsPatched = !Port_RomPicker_IsKnownRetailSha1(gRomData, gRomSize);
+    if (sRomIsPatched) {
+        fprintf(stderr,
+                "[ROM] Patched/translated ROM detected (%u bytes) — reading text, fonts, and graphics directly from ROM.\n",
+                gRomSize);
+    }
+#endif
 
 #ifdef TMC_N64
     { /* Byte-order / alignment probe: compare against known GBA header bytes.
@@ -1772,7 +1848,7 @@ void Port_LoadRom(const char* path) {
      * USA). These overrides reseed gTranslations / gSpritePtrs / area tables from
      * that cache, so applying them against non-USA ROMs clobbers the region-correct
      * data resolved above with USA content. Only override for USA. */
-    if (gRomRegion == ROM_REGION_USA) {
+    if (gRomRegion == ROM_REGION_USA && !sRomIsPatched) {
         if (Port_LoadTextsFromAssets()) {
             fprintf(stderr, "gTranslations overridden from extracted assets.\n");
         }

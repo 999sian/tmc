@@ -6,6 +6,7 @@
 #include "port_asset_bootstrap.h"
 #include "port_asset_pipeline.hpp"
 #include "port_exe_path.hpp"
+#include "port_macos_bundle.h"
 
 #include <SDL3/SDL.h>
 
@@ -47,6 +48,7 @@
 
 #include "assets_extractor_api.hpp"
 extern "C" const char* Port_GetLoadedRomPath(void);
+extern "C" bool Port_Rom_IsPatched(void);
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -122,6 +124,11 @@ std::filesystem::path PreferredAssetRoot() {
         return androidCwd;
     }
 #endif
+
+    /* Picori.app: never write the cache into the (signed) bundle. */
+    if (const char* bundleData = Port_MacBundle_DataDir()) {
+        return std::filesystem::path(bundleData);
+    }
 
     const auto exeDir = GetExecutableDirectory();
     if (exeDir.has_value()) {
@@ -281,7 +288,11 @@ template <typename Body> void PaintFrame(SDL_Window* window, SDL_Color bgColor, 
 
     int width = 0;
     int height = 0;
-    SDL_GetWindowSize(window, &width, &height);
+    /* Draw in render-output pixels: on HiDPI windows the logical window
+     * size is smaller than the renderer's coordinate space. */
+    if (!SDL_GetCurrentRenderOutputSize(renderer, &width, &height) || width <= 0 || height <= 0) {
+        SDL_GetWindowSize(window, &width, &height);
+    }
     const float fw = static_cast<float>(width);
     const float fh = static_cast<float>(height);
     const float scale = std::max(2.0f, std::round(fw / 240.0f));
@@ -498,6 +509,11 @@ void ClearReporterCallback() {
 } // namespace
 
 extern "C" void Port_EnsureAssetsReadyWithDisplay(SDL_Window* window, const u8* rom_data, u32 rom_size) {
+    if (Port_Rom_IsPatched()) {
+        std::fprintf(stderr,
+                     "[ASSET] patched/translated ROM detected — using ROM text, fonts, and graphics directly.\n");
+        return;
+    }
     const std::filesystem::path root = PreferredAssetRoot();
     const char* loadedRomPath = Port_GetLoadedRomPath();
     const std::filesystem::path rom =

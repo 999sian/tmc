@@ -6,6 +6,9 @@
 #include "physics.h"
 #include "player.h"
 #include "sound.h"
+#ifdef PC_PORT
+#include "port_softslots.h"
+#endif
 
 extern s8 gUnk_08126EEC[];
 extern Entity* CreatePlayerItemForItemIfNotExists(ItemBehavior*);
@@ -30,11 +33,26 @@ void sub_08075A0C(ItemBehavior* this, u32 index) {
     EquipSlot equipSlot;
     s8* tmp;
     equipSlot = IsItemEquipped(this->behaviorId);
+#ifdef PC_PORT
+    EquipSlot realSlot = IsItemEquippedReal(this->behaviorId);
+#endif
     if (gPlayerState.heldObject != 0 || gPlayerState.queued_action == PLAYER_ROLL || gPlayerState.jump_status != 0 ||
         gPlayerState.item != NULL || (gPlayerState.flags & PL_MINISH) != 0) {
+#ifdef PC_PORT
+        if (realSlot < EQUIP_SLOT_NONE) {
+            ForceEquipItem(ITEM_LANTERN_OFF, realSlot);
+        }
+#else
         ForceEquipItem(ITEM_LANTERN_OFF, equipSlot);
+#endif
         gPlayerState.flags &= ~PL_USE_LANTERN;
+#ifdef PC_PORT
+        if (realSlot < EQUIP_SLOT_NONE) {
+            ForceEquipItem(ITEM_LANTERN_OFF, realSlot);
+        }
+#else
         ForceEquipItem(ITEM_LANTERN_OFF, equipSlot);
+#endif
         DeleteItemBehavior(this, index);
     } else {
         this->priority |= 0x80;
@@ -42,7 +60,13 @@ void sub_08075A0C(ItemBehavior* this, u32 index) {
         CreatePlayerItemForItemIfNotExists(this);
         sub_0806F948(&gPlayerEntity.base);
         this->behaviorId = 0x10;
+#ifdef PC_PORT
+        if (realSlot < EQUIP_SLOT_NONE) {
+            ForceEquipItem(ITEM_LANTERN_ON, realSlot);
+        }
+#else
         ForceEquipItem(ITEM_LANTERN_ON, equipSlot);
+#endif
         tmp = &gUnk_08126EEC[gPlayerEntity.base.animationState & 6];
         object = CreateObjectWithParent(&gPlayerEntity.base, LAMP_PARTICLE, 1, 0);
         if (object != NULL) {
@@ -81,9 +105,19 @@ void sub_08075B54(ItemBehavior* this, u32 index) {
 
     if ((gPlayerState.flags & (PL_CAPTURED | PL_DISABLE_ITEMS)) == 0) {
         equipSlot = IsItemEquipped(this->behaviorId);
+#ifdef PC_PORT
+        EquipSlot realSlot = IsItemEquippedReal(this->behaviorId);
+        bool32 stillBound = (realSlot < EQUIP_SLOT_NONE) || Port_SoftSlots_HasItem(ITEM_LANTERN_OFF);
+        if (!(((IsItemActivatedThisFrame(this) == 0) && stillBound) ||
+              (gPlayerState.jump_status != 0))) {
+            if (realSlot < EQUIP_SLOT_NONE) {
+                ForceEquipItem(ITEM_LANTERN_OFF, realSlot);
+            }
+#else
         if (!(((IsItemActivatedThisFrame(this) == 0) && (equipSlot < EQUIP_SLOT_NONE)) ||
               (gPlayerState.jump_status != 0))) {
             ForceEquipItem(ITEM_LANTERN_OFF, equipSlot);
+#endif
             gPlayerState.flags &= ~PL_USE_LANTERN;
             DeleteItemBehavior(this, index);
             SoundReq(SFX_ITEM_LANTERN_OFF);

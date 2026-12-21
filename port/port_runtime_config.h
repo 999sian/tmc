@@ -111,6 +111,12 @@ bool Port_Config_GetSkipLauncher(void);
 void Port_Config_SetSkipLauncher(bool on);
 void Port_Config_ToggleConsoleParity(void);
 
+/* When ON, opening the F8 menu freezes the game world (reuses Practice
+ * Mode's pause loop). Off by default. Persisted as "pause_on_menu_open"
+ * (issue #225). */
+bool Port_Config_GetPauseOnMenuOpen(void);
+void Port_Config_SetPauseOnMenuOpen(bool on);
+
 /* Aspect-ratio mode for the on-screen viewport. The game frame is always
  * rendered at its own aspect (3:2 native, wider in true widescreen) — this
  * knob picks the *stage* it sits inside. The area between frame and stage
@@ -248,6 +254,20 @@ bool Port_Config_GetRollAttackMacroEnabled(void);
 void Port_Config_SetRollAttackMacroEnabled(bool on);
 float Port_Config_GetMasterVolume(void);
 void Port_Config_SetMasterVolume(float v);
+float Port_Config_GetMusicVolume(void);
+void Port_Config_SetMusicVolume(float v);
+float Port_Config_GetSfxVolume(void);
+void Port_Config_SetSfxVolume(float v);
+bool Port_Config_GetMusicMuted(void);
+void Port_Config_SetMusicMuted(bool muted);
+bool Port_Config_GetSfxMuted(void);
+void Port_Config_SetSfxMuted(bool muted);
+bool Port_Config_GetConfirmQuit(void);
+void Port_Config_SetConfirmQuit(bool on);
+int Port_Config_GetMenuNintendoLayout(void);
+void Port_Config_SetMenuNintendoLayout(int mode);
+bool Port_Config_UseNintendoMenuLayout(void);
+SDL_Gamepad* Port_Config_PrimaryGamepad(void);
 bool Port_Config_GetFullscreen(void);
 void Port_Config_SetFullscreen(bool on);
 /* Hide the OS mouse cursor while the window is fullscreen (default on). When
@@ -310,6 +330,9 @@ void Port_Config_SetRaToken(const char* v);
 void Port_Config_OpenGamepads(void);
 #ifndef TMC_N64
 void Port_Config_HandleEvent(const SDL_Event* e);
+/* Call once per polled event, before any handler: records which half each
+ * stick/trigger sits in so axis presses fire only on a fresh crossing. */
+void Port_Config_TrackAxisEvent(const SDL_Event* e);
 /* True when an SDL event is a fresh press bound to `input` (see .cpp). */
 bool Port_Config_EventIsInputDown(const SDL_Event* e, PortInput input);
 #endif

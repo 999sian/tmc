@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -27,7 +28,39 @@ namespace {
 struct RomFingerprint {
     uint64_t size = 0;
     int64_t mtime = 0;
+    std::string hash;
 };
+
+static std::string Fnv1aHex(const uint8_t* data, std::size_t size) {
+    uint64_t h = 14695981039346656037ULL;
+    for (std::size_t i = 0; i < size; ++i) {
+        h ^= data[i];
+        h *= 1099511628211ULL;
+    }
+    char out[17];
+    std::snprintf(out, sizeof(out), "%016llx", static_cast<unsigned long long>(h));
+    return std::string(out);
+}
+
+static std::string Fnv1aFileHex(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return {};
+    }
+    uint64_t h = 14695981039346656037ULL;
+    char buf[65536];
+    while (in) {
+        in.read(buf, sizeof(buf));
+        const std::streamsize n = in.gcount();
+        for (std::streamsize i = 0; i < n; ++i) {
+            h ^= static_cast<uint8_t>(buf[i]);
+            h *= 1099511628211ULL;
+        }
+    }
+    char out[17];
+    std::snprintf(out, sizeof(out), "%016llx", static_cast<unsigned long long>(h));
+    return std::string(out);
+}
 
 RomFingerprint ComputeRomFingerprint(const std::filesystem::path& rom_path) {
     RomFingerprint fp;
@@ -39,6 +72,9 @@ RomFingerprint ComputeRomFingerprint(const std::filesystem::path& rom_path) {
     auto t = std::filesystem::last_write_time(rom_path, ec);
     if (!ec) {
         fp.mtime = static_cast<int64_t>(t.time_since_epoch().count());
+    }
+    if (fp.size > 0) {
+        fp.hash = Fnv1aFileHex(rom_path);
     }
     return fp;
 }
@@ -79,6 +115,10 @@ bool RuntimeAssetsUpToDateImpl(const std::filesystem::path& runtime_root, const 
         if (fp.mtime != 0 && state_mtime != 0 && state_mtime != fp.mtime) {
             return false;
         }
+        const std::string state_hash = state.value("rom_hash", std::string());
+        if (!fp.hash.empty() && !state_hash.empty() && fp.hash != state_hash) {
+            return false;
+        }
         const std::string desired = pack_runtime ? "v1" : "loose";
         const std::string recorded = state.value("pack_format", std::string("loose"));
         if (desired != recorded) {
@@ -105,6 +145,9 @@ void StampRomFingerprint(const std::filesystem::path& runtime_root, const RomFin
     state["builder_version"] = PortAssetPipeline::kBuildStateVersion;
     state["rom_size"] = fp.size;
     state["rom_mtime"] = fp.mtime;
+    if (!fp.hash.empty()) {
+        state["rom_hash"] = fp.hash;
+    }
     state["pack_format"] = pack_runtime ? "v1" : "loose";
 
     PortAssetLog::EnsureDir(runtime_root);
@@ -244,6 +287,7 @@ bool ExtractAssets(const Options& opt, std::string* error) {
     if (rom_fp.size == 0 && !opt.rom_buffer.empty()) {
         rom_fp.size = opt.rom_buffer.size();
         rom_fp.mtime = 0;
+        rom_fp.hash = Fnv1aHex(opt.rom_buffer.data(), opt.rom_buffer.size());
     }
 
     if (!opt.force && rom_fp.size > 0 && RuntimeAssetsUpToDateImpl(opt.runtime_root, rom_fp, opt.pack_runtime)) {

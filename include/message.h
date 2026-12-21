@@ -87,6 +87,24 @@ typedef struct {
 extern TextRender gTextRender;
 PORT_STATIC_ASSERT_SIZE(TextRender, 0xa8, 0xD8, "TextRender size incorrect");
 
+typedef enum {
+    MESSAGE_CHOICE_STATUS_0,
+    MESSAGE_CHOICE_STATUS_1,
+    MESSAGE_CHOICE_STATUS_2,
+    MESSAGE_CHOICE_STATUS_SELECTED,
+} MessageChoiceStatus;
+
+typedef struct {
+#ifdef PC_PORT
+    u8 status;
+#else
+    MessageChoiceStatus status : 8;
+#endif
+    u8 choice;
+} MessageChoiceSelection;
+
+extern MessageChoiceSelection gMessageChoiceSelection;
+
 /**
  * @brief Initialize the message system.
  */
@@ -141,7 +159,7 @@ void MessageAtHeight(u32 index, u32 y);
  * @brief Close message.
  */
 void MessageClose(void);
-s32 sub_08056338(void);
+s32 MessageGetSelectedChoice(void);
 
 void DispMessageFrame(u16*, s32, s32, u32);
 

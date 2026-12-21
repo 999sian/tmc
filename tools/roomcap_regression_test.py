@@ -24,7 +24,7 @@ def main():
     tour_start = source.index('    /* TMC_ROOMCAP_TOUR=<plan>')
     tour_end = source.index('    /* Once stable in TASK_GAME', tour_start)
     timeout = function(source, '    if (frame >= 5000')
-    helpers = function(source, 'static int RoomCap_ParseTourRow')
+    helpers = function(source, 'static int RoomCap_StartIndex') + '\n' + function(source, 'static int RoomCap_ParseTourRow')
     harness = r'''
 #include <assert.h>
 #include <stdio.h>

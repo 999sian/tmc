@@ -217,11 +217,15 @@ extern "C" int Port_CaptureBaseFramebufferPNG(const char* path) {
     return WriteScreenshotPNG(std::filesystem::path(path)) ? 1 : 0;
 }
 
+extern "C" const char* Port_Save_GetActivePath(void);
+
 bool CopySaveFile(const std::filesystem::path& dest) {
+    const char* active = Port_Save_GetActivePath();
+    const char* savePath = (active && active[0]) ? active : "tmc.sav";
     std::error_code ec;
-    std::filesystem::copy_file("tmc.sav", dest, std::filesystem::copy_options::overwrite_existing, ec);
+    std::filesystem::copy_file(savePath, dest, std::filesystem::copy_options::overwrite_existing, ec);
     if (ec) {
-        std::fprintf(stderr, "[BUG] copy save: %s\n", ec.message().c_str());
+        std::fprintf(stderr, "[BUG] copy save (%s): %s\n", savePath, ec.message().c_str());
         return false;
     }
     return true;

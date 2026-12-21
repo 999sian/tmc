@@ -29,6 +29,32 @@ static void DrawRibbonAudioTab(void) {
         RandoUi_HelpTooltip("Scales the final mixed game audio. 100% = unchanged. Persists "
                             "across launches. Leave at 100% for a faithful level match when "
                             "A/B-testing against hardware in GBA-accurate mode.");
+        float mvol = Port_Audio_GetMusicVolume() * 100.0f;
+        ImGui::SetNextItemWidth(200.0f);
+        if (ImGui::SliderFloat("Music volume", &mvol, 0.0f, 100.0f, "%.0f%%")) {
+            float v = mvol / 100.0f;
+            Port_Audio_SetMusicVolume(v);
+            Port_Config_SetMusicVolume(v);
+        }
+        ImGui::SameLine();
+        bool mMuted = Port_Audio_GetMusicMuted();
+        if (ImGui::Checkbox("Mute music", &mMuted)) {
+            Port_Audio_SetMusicMuted(mMuted);
+            Port_Config_SetMusicMuted(mMuted);
+        }
+        float svol = Port_Audio_GetSfxVolume() * 100.0f;
+        ImGui::SetNextItemWidth(200.0f);
+        if (ImGui::SliderFloat("SFX volume", &svol, 0.0f, 100.0f, "%.0f%%")) {
+            float v = svol / 100.0f;
+            Port_Audio_SetSfxVolume(v);
+            Port_Config_SetSfxVolume(v);
+        }
+        ImGui::SameLine();
+        bool sMuted = Port_Audio_GetSfxMuted();
+        if (ImGui::Checkbox("Mute SFX", &sMuted)) {
+            Port_Audio_SetSfxMuted(sMuted);
+            Port_Config_SetSfxMuted(sMuted);
+        }
         ImGui::Separator();
     }
 

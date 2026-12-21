@@ -46,6 +46,14 @@ void Port_M4A_Backend_SetReverbLevel(int level);
 int Port_M4A_Backend_GetReverbLevel(void);
 void Port_M4A_Backend_SetMasterVolume(float volume);
 float Port_M4A_Backend_GetMasterVolume(void);
+void Port_M4A_Backend_SetMusicVolume(float volume);
+float Port_M4A_Backend_GetMusicVolume(void);
+void Port_M4A_Backend_SetSfxVolume(float volume);
+float Port_M4A_Backend_GetSfxVolume(void);
+void Port_M4A_Backend_SetMusicMuted(bool muted);
+bool Port_M4A_Backend_GetMusicMuted(void);
+void Port_M4A_Backend_SetSfxMuted(bool muted);
+bool Port_M4A_Backend_GetSfxMuted(void);
 
 #ifdef __cplusplus
 }

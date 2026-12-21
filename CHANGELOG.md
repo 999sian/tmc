@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.0.0 (2026-12-21)
+
+### Merged Community Pull Requests
+- Synced upstream zeldaret/tmc decompilation through PR #710 (beaf1ade0).
+- Widen the F8 ribbon `Close X` button for easier clicking (#232).
+- Prevent input leaking into gameplay when closing the F8 menu, and optionally pause the game while the menu is open (#233, #234; fixes #225).
+- Fix invisible Gleerok lava damage (#244; fixes #245).
+- Support UTF-8 European glyphs in TTS and Base64-encode PowerShell SAPI commands on Windows (#249).
+- Allow binding negative analog stick axes (left/up) for bipolar controls (#241).
+- Improve Android defaults for fullscreen, renderer, pillarbox, and widescreen (#240; fixes #235).
+- Enable macOS HiDPI display handling and add `Picori.app` bundle support (#227, #228).
+- Fall back to the ROM picker on unreadable/invalid ROMs and support picking `.zip` ROM archives (#242).
+- Add audio lookahead limiter, voice declick, smooth mute ramp, and offline `TMC_AUDIO_AUDIT` harness (#243).
+- Comprehensive widescreen rendering and scrolling fixes across rooms, menus, transitions, and overlays (#239).
+
+### Bug Fixes
+- **Windows/EU Randomizer crash (#246, #211):** Pass `RandomizerSettings` by const pointer in `Rando_ActivateTable`/`Rando_ActivateLogicTable` to eliminate a MinGW GCC AVX2 stack-alignment crash (`vmovdqa` on a 16-byte stack), defer file-select modal Commit/Cancel actions to the engine tick, and copy the active save file path in F9/crash bug reports.
+- **Wind Tribe Tower softlock (#221):** Exempt the Cloud Tops tower-unlock hint (`0x0b22`) from Reborn's *Skip Ezlo Tutorials*.
+- **Lantern soft-slot corruption (#231):** Normalize `ITEM_LANTERN_ON` to `ITEM_LANTERN_OFF` in soft-slots, isolate soft-slot/roll-attack B-presses from the real B slot, and guard `ForceEquipItem` using `IsItemEquippedReal`.
+- **Android touch controls (#202, #237, #238, #247):** Render touch controls via ImGui on the SDL_GPU backend and re-show the overlay on touch even if a phantom gamepad is enumerated.
+- **Android save persistence (#236):** Flush dirty EEPROM saves on `WILL_ENTER_BACKGROUND`, `DID_ENTER_BACKGROUND`, and `TERMINATING`, and create the external storage directory before `chdir`.
+- **Idle audio bump & master volume (#203):** Gate accessibility wall-bump cues on active directional input and `PLAYER_NORMAL`, and honor master volume and mute for accessibility tones.
+- **Prelaunch window clipping (#209):** Clamp the prelaunch card width, height, logo, and column offsets to smaller viewports.
+- **Build portability & cleanup (#208, #192, #201):** Remove dead private submodules (`libs/tmc-Android-Experimental`, `libs/tmc-Modern-Launcher`), default `pc_avx2` to `false`, replace `0.0f / 0.0f` NaN sentinels with `NAN`, and add MSVC atomic shims.
+
+### New Features
+- **Separate Music & SFX volume and mute toggles (#199):** Independent Music and SFX sliders and mute checkboxes persisted in `config.json` and exposed in F8 → Audio.
+- **Quit without asking & Quit to Desktop (#224):** Add a persisted `confirm_quit` toggle and a `Quit to Desktop` button in both Ribbon and Classic F8 menus.
+- **Latest Sword dynamic soft-slot (#226):** Add `Sword (Latest)` (and `Four Sword`) to extra equip slots, automatically resolving to your strongest owned sword.
+- **Nintendo/Switch controller menu layout (#223):** Auto-detect Nintendo/Switch controllers (or override manually in F8 → Controls) to swap Confirm/Back face buttons in ImGui menus.
+- **RecompLauncher manifest (#248):** Ship a schema-validated `recomplauncher.json` in desktop release archives and staged builds.
+- **Patched & fan-translated ROM support (#250):** Accept valid 16–32 MiB patched/fan-translated Minish Cap ROMs (including Russian/Zelda64rus), expand ROM paging to 32 MiB, bypass vanilla USA asset overrides for patched ROMs, and include a content hash in asset cache fingerprints.
+
 ## v0.9.6 (2026-10-20)
 
 - Quicksaves replace disk snapshots atomically and preserve the previous save

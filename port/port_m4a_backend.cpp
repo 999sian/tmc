@@ -91,6 +91,14 @@ struct BackendState {
      * soft-clips and quantizes exactly once. */
     std::vector<float> pendingSamples;
     size_t pendingFrameOffset = 0;
+    /* Declick. A stopped or replaced player drops its voices between two
+     * chunks, a step the size of the signal. The next chunk then starts from
+     * the last emitted sample and decays to the new signal over ~3 ms
+     * (declick), and mute ramps the gain over 5 ms instead of zeroing. */
+    float lastOut[2] = { 0.0f, 0.0f };
+    float declick[2] = { 0.0f, 0.0f };
+    bool cutPending = false;
+    float muteGain = 1.0f;
     std::array<size_t, kSongCount> songHeaderOffsets;
     uint8_t trackVolumes[kPlayerCount][kMaxTracks];
     int8_t trackPans[kPlayerCount][kMaxTracks];
@@ -166,6 +174,10 @@ static void PushCommand(const M4ACommand& c) {
  * blocked the game tick on the contended audio lock (the residual half of the
  * item-get freeze). kPlayerCount==32 fits a u32 exactly. */
 std::atomic<uint32_t> sActivePlayerMask{ 0 };
+static std::atomic<float> sMusicVolume{ 1.0f };
+static std::atomic<float> sSfxVolume{ 1.0f };
+static std::atomic<bool> sMusicMuted{ false };
+static std::atomic<bool> sSfxMuted{ false };
 
 static MP2KSoundMode MakeSoundMode(void) {
     MP2KSoundMode mode;
@@ -568,6 +580,7 @@ static void RebuildContext(void) {
         }
         sState.pendingSamples.clear();
         sState.pendingFrameOffset = 0;
+        sState.cutPending = true; /* the old context's voices stop here */
         /* Swap rather than assign so the old context outlives the lock. */
         sState.ctx.swap(ctx);
         sState.rom.swap(rom);
@@ -641,14 +654,22 @@ static void RenderChunkLocked(void) {
 
         const uint32_t playerCount =
             std::min<uint32_t>(kPlayerCount, static_cast<uint32_t>(sState.ctx->players.size()));
+        const float musicVol = sMusicMuted.load(std::memory_order_relaxed) ? 0.0f : sMusicVolume.load(std::memory_order_relaxed);
+        const float sfxVol = sSfxMuted.load(std::memory_order_relaxed) ? 0.0f : sSfxVolume.load(std::memory_order_relaxed);
 
         for (uint32_t playerIndex = 0; playerIndex < playerCount; playerIndex++) {
+            const uint16_t songId = sState.currentSongId[playerIndex];
+            const bool isMusic = (playerIndex == 31u) || (songId >= 1u && songId <= 99u);
+            const float busGain = isMusic ? musicVol : sfxVol;
+            if (busGain <= 0.0f) {
+                continue;
+            }
             const auto& player = sState.ctx->players[playerIndex];
             const size_t trackCount = std::min<size_t>(kMaxTracks, player.tracks.size());
 
             for (size_t trackIndex = 0; trackIndex < trackCount; trackIndex++) {
                 const auto& track = player.tracks[trackIndex];
-                const float gain = static_cast<float>(sState.trackVolumes[playerIndex][trackIndex]) / 255.0f;
+                const float gain = (static_cast<float>(sState.trackVolumes[playerIndex][trackIndex]) / 255.0f) * busGain;
 
                 if (track.muted || gain <= 0.0f) {
                     continue;
@@ -800,6 +821,8 @@ static void StartSongLocked(uint8_t playerIndex, uint16_t songId) {
         if (songId >= 1 && songId <= 99 && playerIndex < kPlayerCount && sState.currentSongId[playerIndex] == songId) {
             return;
         }
+        if (playerIndex < kPlayerCount && sState.currentSongId[playerIndex] != 0)
+            sState.cutPending = true; /* replaces a sounding song */
         sState.ctx->m4aMPlayStart(playerIndex, songPos);
         if (playerIndex < kPlayerCount)
             sState.currentSongId[playerIndex] = songId;
@@ -820,6 +843,8 @@ static void StopPlayerLocked(uint8_t playerIndex) {
     if (!sState.ctx || playerIndex >= sState.ctx->players.size()) {
         return;
     }
+    if (playerIndex < kPlayerCount && sState.currentSongId[playerIndex] != 0)
+        sState.cutPending = true;
     sState.ctx->m4aMPlayStop(playerIndex);
     if (playerIndex < kPlayerCount)
         sState.currentSongId[playerIndex] = 0;
@@ -976,6 +1001,38 @@ float Port_M4A_Backend_GetMasterVolume(void) {
     return sState.masterVolume;
 }
 
+void Port_M4A_Backend_SetMusicVolume(float volume) {
+    sMusicVolume.store(volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume), std::memory_order_relaxed);
+}
+
+float Port_M4A_Backend_GetMusicVolume(void) {
+    return sMusicVolume.load(std::memory_order_relaxed);
+}
+
+void Port_M4A_Backend_SetSfxVolume(float volume) {
+    sSfxVolume.store(volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume), std::memory_order_relaxed);
+}
+
+float Port_M4A_Backend_GetSfxVolume(void) {
+    return sSfxVolume.load(std::memory_order_relaxed);
+}
+
+void Port_M4A_Backend_SetMusicMuted(bool muted) {
+    sMusicMuted.store(muted, std::memory_order_relaxed);
+}
+
+bool Port_M4A_Backend_GetMusicMuted(void) {
+    return sMusicMuted.load(std::memory_order_relaxed);
+}
+
+void Port_M4A_Backend_SetSfxMuted(bool muted) {
+    sSfxMuted.store(muted, std::memory_order_relaxed);
+}
+
+bool Port_M4A_Backend_GetSfxMuted(void) {
+    return sSfxMuted.load(std::memory_order_relaxed);
+}
+
 void Port_M4A_Backend_SetGbaAccurate(bool accurate) {
     std::lock_guard<std::mutex> lock(sStateMutex);
     sState.gbaAccurate = accurate;
@@ -1067,6 +1124,11 @@ void Port_M4A_Backend_Render(float* outSamples, uint32_t frameCount, bool mute) 
 
             if (sState.pendingFrameOffset >= sState.pendingSamples.size() / 2) {
                 RenderChunkLocked();
+                if (sState.cutPending && sState.pendingSamples.size() >= 2) {
+                    sState.declick[0] += sState.lastOut[0] - sState.pendingSamples[0];
+                    sState.declick[1] += sState.lastOut[1] - sState.pendingSamples[1];
+                }
+                sState.cutPending = false;
                 /* A chunk advanced player state — republish the lock-free liveness
                  * mask so the main thread's duck sees the jingle end promptly. */
                 PublishActivePlayerMaskLocked();
@@ -1079,11 +1141,24 @@ void Port_M4A_Backend_Render(float* outSamples, uint32_t frameCount, bool mute) 
             }
 
             copyFrames = std::min<size_t>(availableFrames, framesRemaining);
-            if (mute) {
-                memset(outSamples, 0, sizeof(float) * copyFrames * 2);
-            } else {
-                memcpy(outSamples, &sState.pendingSamples[sState.pendingFrameOffset * 2],
-                       sizeof(float) * copyFrames * 2);
+            {
+                /* 3 ms declick decay, 5 ms mute ramp, at the output rate. */
+                const float decay = std::exp(-1.0f / (0.003f * (float)sState.sampleRate));
+                const float ramp = 1.0f / (0.005f * (float)sState.sampleRate);
+                const float target = mute ? 0.0f : 1.0f;
+                const float* src = &sState.pendingSamples[sState.pendingFrameOffset * 2];
+                for (size_t f = 0; f < copyFrames; ++f) {
+                    float& g = sState.muteGain;
+                    g = g < target ? std::min(target, g + ramp) : std::max(target, g - ramp);
+                    for (int ch = 0; ch < 2; ++ch) {
+                        const float x = src[f * 2 + ch] + sState.declick[ch];
+                        sState.declick[ch] *= decay;
+                        if (std::fabs(sState.declick[ch]) < 1e-6f)
+                            sState.declick[ch] = 0.0f;
+                        sState.lastOut[ch] = x;
+                        outSamples[f * 2 + ch] = x * g;
+                    }
+                }
             }
 
             outSamples += copyFrames * 2;

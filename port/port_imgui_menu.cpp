@@ -41,6 +41,7 @@ extern "C" int Port_GlslpRuntime_IsActive(void);
 #include "port_debug_actions.h"
 #include "port_runtime_config.h" /* PortInput enum (PORT_INPUT_*) */
 #include "item_ids.h"            /* ITEM_* / BOTTLE_CHARM_* enum ids (C++-safe split header) */
+#include <cmath>
 #include <cstring>               /* strcmp — group-header breaks in the item toggle list */
 #include <cstdio>                /* snprintf — dungeon selector labels */
 
@@ -52,6 +53,7 @@ extern "C" void Port_ApplyLanguage(void);
 #include "port_voxel.h"
 #include "port_prelaunch_logo.h"
 #include "port_ppu.h"
+#include "port_touch_controls.h"
 #include "port_hd_text.h"
 #include "port_menu_background.h"
 #include "port_reborn.h"
@@ -260,6 +262,7 @@ extern "C" void Port_ImGui_Init(SDL_Window* window, SDL_Renderer* renderer) {
             ImGui::DestroyContext();
             return;
         }
+        ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
         ImGui_ImplSDLGPU3_InitInfo info = {};
         info.Device = dev;
         info.ColorTargetFormat = fmt;
@@ -283,6 +286,7 @@ extern "C" void Port_ImGui_Init(SDL_Window* window, SDL_Renderer* renderer) {
         ImGui::DestroyContext();
         return;
     }
+    ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
     if (!ImGui_ImplSDLRenderer3_Init(renderer)) {
         fprintf(stderr, "[imgui] ImGui_ImplSDLRenderer3 init failed\n");
         ImGui_ImplSDL3_Shutdown();
@@ -423,6 +427,14 @@ void Port_Audio_SetReverbLevel(int level);
 int Port_Audio_GetReverbLevel(void);
 void Port_Audio_SetMasterVolume(float volume);
 float Port_Audio_GetMasterVolume(void);
+void Port_Audio_SetMusicVolume(float volume);
+float Port_Audio_GetMusicVolume(void);
+void Port_Audio_SetSfxVolume(float volume);
+float Port_Audio_GetSfxVolume(void);
+void Port_Audio_SetMusicMuted(bool muted);
+bool Port_Audio_GetMusicMuted(void);
+void Port_Audio_SetSfxMuted(bool muted);
+bool Port_Audio_GetSfxMuted(void);
 
 int Port_QuickSave_SaveSlot(int slot);
 int Port_QuickSave_LoadSlot(int slot);
@@ -630,7 +642,7 @@ static void DrawRibbon(void) {
          * open, so without this button users on mouse-only or who
          * forgot the F8/Select+Start hotkey have no way out. Render
          * it BEFORE the tab bar so it sits at the very top edge. */
-        const float closeW = 80.0f;
+        const float closeW = 105.0f;
         ImGui::SameLine(ImGui::GetWindowWidth() - closeW - 12.0f);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.20f, 0.20f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.75f, 0.30f, 0.30f, 1.0f));
@@ -722,6 +734,18 @@ static void DrawRibbon(void) {
         bool skipLauncher = Port_Config_GetSkipLauncher();
         if (ImGui::Checkbox("Skip launcher on future runs", &skipLauncher)) {
             Port_Config_SetSkipLauncher(skipLauncher);
+        }
+        bool pauseOnMenuOpen = Port_Config_GetPauseOnMenuOpen();
+        if (ImGui::Checkbox("Pause game while this menu is open", &pauseOnMenuOpen)) {
+            Port_Config_SetPauseOnMenuOpen(pauseOnMenuOpen);
+        }
+        bool confirmQuit = Port_Config_GetConfirmQuit();
+        if (ImGui::Checkbox("Confirm before quitting", &confirmQuit)) {
+            Port_Config_SetConfirmQuit(confirmQuit);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Quit to Desktop")) {
+            Port_ImGui_RequestQuitModal();
         }
         bool useRibbon = sRibbonEnabled;
         if (ImGui::Checkbox("Ribbon mode (uncheck for classic menu)", &useRibbon)) {
@@ -1069,6 +1093,10 @@ extern "C" void Port_ImGui_RequestQuitModal(void) {
      * exit. This catches the rare double-click on the X button. */
     if (sQuitModalConfirmed)
         return;
+    if (!Port_Config_GetConfirmQuit() || (sImGuiInited && ImGui::IsPopupOpen("Quit?"))) {
+        sQuitModalConfirmed = true;
+        return;
+    }
     sQuitModalArmed = true;
 }
 
@@ -1155,7 +1183,7 @@ static void DrawRandoFileMenuModal(void) {
                 if (ImGui::InputText("Seed (empty = random)", Port_RandoFileMenu_SeedBuffer(),
                                      RANDO_FILE_MENU_SEED_MAX + 1, ImGuiInputTextFlags_EnterReturnsTrue)) {
                     Port_RandoFileMenu_SeedEdited();
-                    Port_RandoFileMenu_CommitAndStart();
+                    Port_RandoFileMenu_RequestCommit();
                 }
                 if (ImGui::IsItemEdited())
                     Port_RandoFileMenu_SeedEdited();
@@ -1235,11 +1263,11 @@ static void DrawRandoFileMenuModal(void) {
                      * waiting for input on a new file creation slot. */
                     const float actionW = (sidebarW - 32.0f) / 2.0f;
                     if (ImGui::Button("Generate & Start", ImVec2(actionW, 0))) {
-                        Port_RandoFileMenu_CommitAndStart();
+                        Port_RandoFileMenu_RequestCommit();
                     }
                     ImGui::SameLine();
                     if (ImGui::Button("Cancel", ImVec2(actionW, 0))) {
-                        Port_RandoFileMenu_Cancel();
+                        Port_RandoFileMenu_RequestCancel();
                     }
                     ImGui::TextDisabled("Enter starts   Esc / Gamepad B cancels");
                 } else {
@@ -1276,7 +1304,7 @@ static void DrawRandoFileMenuModal(void) {
 
             if (esc_pressed) {
                 if (forceOpen) {
-                    Port_RandoFileMenu_Cancel();
+                    Port_RandoFileMenu_RequestCancel();
                 } else {
                     Port_RandoFileMenu_SetSidebarOpen(false);
                     Rando_PlayCancelSfx();
@@ -1287,7 +1315,7 @@ static void DrawRandoFileMenuModal(void) {
         if (forceOpen) {
             if (Port_RandoFileMenu_IsOpen() && !popupOpen && !ImGui::IsAnyItemActive() && !ImGui::IsAnyItemFocused() &&
                 (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
-                Port_RandoFileMenu_CommitAndStart();
+                Port_RandoFileMenu_RequestCommit();
             }
         } else {
             /* Close button for the sidebar when opened manually */
@@ -1298,6 +1326,54 @@ static void DrawRandoFileMenuModal(void) {
         }
     }
     ImGui::End();
+}
+
+static void FeedImGuiGamepad(void) {
+    ImGuiIO& io = ImGui::GetIO();
+    SDL_Gamepad* gp = Port_Config_PrimaryGamepad();
+    if (!gp) {
+        io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+        return;
+    }
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    const bool nintendo = Port_Config_UseNintendoMenuLayout();
+    auto mapBtn = [&](ImGuiKey key, SDL_GamepadButton btn) {
+        io.AddKeyEvent(key, SDL_GetGamepadButton(gp, btn));
+    };
+    auto mapAxis = [&](ImGuiKey key, SDL_GamepadAxis axis, float neg, float pos) {
+        const float raw = static_cast<float>(SDL_GetGamepadAxis(gp, axis));
+        const float span = pos - neg;
+        float v = span != 0.0f ? (raw - neg) / span : 0.0f;
+        if (v < 0.0f)
+            v = 0.0f;
+        else if (v > 1.0f)
+            v = 1.0f;
+        io.AddKeyAnalogEvent(key, v > 0.10f, v);
+    };
+    mapBtn(ImGuiKey_GamepadStart, SDL_GAMEPAD_BUTTON_START);
+    mapBtn(ImGuiKey_GamepadBack, SDL_GAMEPAD_BUTTON_BACK);
+    mapBtn(ImGuiKey_GamepadFaceLeft, SDL_GAMEPAD_BUTTON_WEST);
+    mapBtn(ImGuiKey_GamepadFaceRight, nintendo ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST);
+    mapBtn(ImGuiKey_GamepadFaceUp, SDL_GAMEPAD_BUTTON_NORTH);
+    mapBtn(ImGuiKey_GamepadFaceDown, nintendo ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH);
+    mapBtn(ImGuiKey_GamepadDpadLeft, SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+    mapBtn(ImGuiKey_GamepadDpadRight, SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+    mapBtn(ImGuiKey_GamepadDpadUp, SDL_GAMEPAD_BUTTON_DPAD_UP);
+    mapBtn(ImGuiKey_GamepadDpadDown, SDL_GAMEPAD_BUTTON_DPAD_DOWN);
+    mapBtn(ImGuiKey_GamepadL1, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+    mapBtn(ImGuiKey_GamepadR1, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+    mapBtn(ImGuiKey_GamepadL3, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+    mapBtn(ImGuiKey_GamepadR3, SDL_GAMEPAD_BUTTON_RIGHT_STICK);
+    mapAxis(ImGuiKey_GamepadL2, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 0.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadR2, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 0.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickLeft, SDL_GAMEPAD_AXIS_LEFTX, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickRight, SDL_GAMEPAD_AXIS_LEFTX, 8000.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickUp, SDL_GAMEPAD_AXIS_LEFTY, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadLStickDown, SDL_GAMEPAD_AXIS_LEFTY, 8000.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickLeft, SDL_GAMEPAD_AXIS_RIGHTX, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickRight, SDL_GAMEPAD_AXIS_RIGHTX, 8000.0f, 32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickUp, SDL_GAMEPAD_AXIS_RIGHTY, -8000.0f, -32767.0f);
+    mapAxis(ImGuiKey_GamepadRStickDown, SDL_GAMEPAD_AXIS_RIGHTY, 8000.0f, 32767.0f);
 }
 
 extern "C" bool Port_ImGui_Render(void) {
@@ -1341,6 +1417,7 @@ extern "C" bool Port_ImGui_Render(void) {
         ImGui_ImplSDLRenderer3_NewFrame();
     }
     ImGui_ImplSDL3_NewFrame();
+    FeedImGuiGamepad();
     ImGui::NewFrame();
 
     if (!Port_Config_GetConsoleParity() && !Port_PPU_HasPresentationFilter() &&
@@ -1468,6 +1545,17 @@ extern "C" bool Port_ImGui_Render(void) {
                 if (ImGui::Checkbox("Skip launcher", &skipLauncher)) {
                     Port_Config_SetSkipLauncher(skipLauncher); /* persist (#146) */
                 }
+                bool pauseOnMenuOpen = Port_Config_GetPauseOnMenuOpen();
+                if (ImGui::Checkbox("Pause on menu open", &pauseOnMenuOpen)) {
+                    Port_Config_SetPauseOnMenuOpen(pauseOnMenuOpen); /* persist (#225) */
+                }
+                bool confirmQuit = Port_Config_GetConfirmQuit();
+                if (ImGui::Checkbox("Confirm before quitting", &confirmQuit)) {
+                    Port_Config_SetConfirmQuit(confirmQuit);
+                }
+                if (ImGui::SmallButton("Quit to Desktop")) {
+                    Port_ImGui_RequestQuitModal();
+                }
                 if (ImGui::SmallButton("Switch to ribbon mode")) {
                     sRibbonEnabled = true;
                     Port_Config_SetRibbonEnabled(true); /* persist (#146) */
@@ -1492,6 +1580,11 @@ extern "C" bool Port_ImGui_Render(void) {
 #ifdef TMC_RA
     Port_RA_UI_DrawOverlay();
 #endif
+#ifdef TMC_GPU_RENDERER
+    if (gpuBackend) {
+        Port_TouchControls_RenderImGui((int)ImGui::GetIO().DisplaySize.x, (int)ImGui::GetIO().DisplaySize.y);
+    }
+#endif
     ImGui::Render();
 #ifdef TMC_GPU_RENDERER
     if (gpuBackend) {
@@ -1505,7 +1598,7 @@ extern "C" bool Port_ImGui_Render(void) {
 #endif
     if (sRenderer) {
         int w = 0, h = 0;
-        SDL_GetWindowSize(sWindow, &w, &h);
+        SDL_GetCurrentRenderOutputSize(sRenderer, &w, &h);
         Port_LevelEditor_Render(sRenderer, w, h);
     }
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), sRenderer);
@@ -1617,8 +1710,8 @@ static void CenteredText(const char* t) {
     ImGui::TextUnformatted(t);
 }
 
-extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version, const char* rom_name, bool* out_play,
-                                           bool* out_change_rom) {
+extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, bool rom_failed, const char* version,
+                                           const char* rom_name, bool* out_play, bool* out_change_rom) {
     if (out_play)
         *out_play = false;
     if (out_change_rom)
@@ -1639,18 +1732,22 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version
         ImGui_ImplSDLRenderer3_NewFrame();
     }
     ImGui_ImplSDL3_NewFrame();
+    FeedImGuiGamepad();
     ImGui::NewFrame();
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     const ImVec2 viewport_center(vp->WorkPos.x + vp->WorkSize.x * 0.5f, vp->WorkPos.y + vp->WorkSize.y * 0.5f);
     ImGui::SetNextWindowPos(viewport_center, ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(620, 0), ImGuiCond_Always);
+    const float cardW = std::min(620.0f, std::max(320.0f, vp->WorkSize.x - 16.0f));
+    const float maxH = std::max(240.0f, vp->WorkSize.y - 16.0f);
+    const bool compact = vp->WorkSize.y < 540.0f || cardW < 500.0f;
+    ImGui::SetNextWindowSize(ImVec2(cardW, 0.0f), ImGuiCond_Always);
     /* Cap the card's auto-height to the visible work area so a small or
      * default-sized window never pushes the Select ROM / Play buttons
      * off-screen; with the scrollbar enabled (below) they stay reachable
      * without having to resize the window first (v0.6 oversight). */
-    ImGui::SetNextWindowSizeConstraints(ImVec2(620, 0.0f), ImVec2(620, vp->WorkSize.y));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(36, 32));
+    ImGui::SetNextWindowSizeConstraints(ImVec2(cardW, 0.0f), ImVec2(cardW, maxH));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, compact ? ImVec2(20, 16) : ImVec2(36, 32));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f);
     if (ImGui::Begin("##prelaunch", nullptr,
                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
@@ -1662,14 +1759,14 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version
         /* Logo centred at top; skipped if it failed to load. */
         const ImTextureID logo_tex = Port_PrelaunchLogo_GetTexId();
         if (logo_tex != 0) {
-            const float DISPLAY = 160.0f;
+            const float DISPLAY = compact ? 96.0f : 160.0f;
             ImGui::SetCursorPosX((win_w - DISPLAY) * 0.5f);
             ImGui::Image(logo_tex, ImVec2(DISPLAY, DISPLAY));
             ImGui::Dummy(ImVec2(0, 8));
         }
 
         ImGui::PushStyleColor(ImGuiCol_Text, accent);
-        ImGui::SetWindowFontScale(2.4f);
+        ImGui::SetWindowFontScale(cardW < 500.0f ? 1.8f : 2.4f);
         CenteredText("PROJECT PICORI");
         ImGui::SetWindowFontScale(1.0f);
         ImGui::PopStyleColor();
@@ -1678,21 +1775,22 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version
         CenteredText("Minish Cap PC Port");
         ImGui::PopStyleColor();
 
-        ImGui::Dummy(ImVec2(0, 16));
+        ImGui::Dummy(ImVec2(0, compact ? 8.0f : 16.0f));
         ImGui::Separator();
-        ImGui::Dummy(ImVec2(0, 14));
+        ImGui::Dummy(ImVec2(0, compact ? 8.0f : 14.0f));
 
         if (rom_present) {
+            const float colOffset = std::min(170.0f, cardW * 0.28f);
             ImGui::PushStyleColor(ImGuiCol_Text, subtxt);
             ImGui::TextUnformatted("Version");
             ImGui::PopStyleColor();
-            ImGui::SameLine(170.0f);
+            ImGui::SameLine(colOffset);
             ImGui::TextUnformatted(version ? version : "?");
 
             ImGui::PushStyleColor(ImGuiCol_Text, subtxt);
             ImGui::TextUnformatted("ROM");
             ImGui::PopStyleColor();
-            ImGui::SameLine(170.0f);
+            ImGui::SameLine(colOffset);
             ImGui::TextUnformatted(rom_name ? rom_name : "?");
             ImGui::SameLine();
             /* Right-align the Change-ROM button to the edge of the card. */
@@ -1705,6 +1803,12 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version
                     if (out_change_rom)
                         *out_change_rom = true;
                 }
+            }
+            if (rom_failed) {
+                ImGui::Dummy(ImVec2(0, 6));
+                ImGui::PushStyleColor(ImGuiCol_Text, subtxt);
+                CenteredText("This ROM did not load. Select a different file to continue.");
+                ImGui::PopStyleColor();
             }
         } else {
             /* First-launch / missing-ROM state: dominate the card with a
@@ -1737,9 +1841,10 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version
         ImGui::Dummy(ImVec2(0, 22));
 
         /* Big centred action button: Play when a ROM is loaded, Select
-         * ROM when none. Enter / Space activates whichever is shown. */
+         * ROM when none or when the one on file failed to load. Enter /
+         * Space activates whichever is shown. */
+        const bool is_select = !rom_present || rom_failed;
         {
-            const bool is_select = !rom_present;
             const char* lbl = is_select ? "Select ROM..." : "Play";
             const ImVec2 sz(is_select ? 260.0f : 220.0f, 48.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12.0f);
@@ -1766,8 +1871,7 @@ extern "C" bool Port_ImGui_RenderPrelaunch(bool rom_present, const char* version
 
         ImGui::Dummy(ImVec2(0, 6));
         ImGui::PushStyleColor(ImGuiCol_Text, subtxt);
-        CenteredText(rom_present ? "Press Enter or click Play to start"
-                                 : "Press Enter or click to pick your .gba file");
+        CenteredText(is_select ? "Press Enter or click to pick your .gba file" : "Press Enter or click Play to start");
         ImGui::PopStyleColor();
     }
     ImGui::End();

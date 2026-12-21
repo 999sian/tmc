@@ -309,6 +309,13 @@ s32 ModHealth(s32 delta) {
             delta *= Rando_Runtime_DamageMultiplier();
         }
     }
+    /* No-damage debug toggle: losses are dropped, healing still applies. */
+    {
+        extern int Port_Debug_NoDamageEnabled(void);
+        if (delta < 0 && Port_Debug_NoDamageEnabled()) {
+            delta = 0;
+        }
+    }
 #endif
 
     newHealth = stats->health + delta;
@@ -607,9 +614,9 @@ void DisplayEzloMessage(void) {
 void CreateMiscManager(void) {
     Entity* e = NULL;
 
-    if (gRoomTransition.field31)
+    if (gRoomTransition.ezlo_startup_hint)
         return;
-    gRoomTransition.field31 = 1;
+    gRoomTransition.ezlo_startup_hint = TRUE;
     gRoomTransition.location = gArea.locationIndex;
     e = (Entity*)GetEmptyManager();
     if (e == NULL)
