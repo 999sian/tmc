@@ -514,6 +514,15 @@ def _invalidate_region_caches(dist_dir: Path, fingerprint: str) -> None:
             elif cache.is_dir():
                 shutil.rmtree(cache)
 
+def stage_recomplauncher_manifest(dist_dir: Path) -> None:
+    """Ship the RecompLauncher manifest next to the staged executable."""
+    source = REPO_ROOT / "recomplauncher.json"
+    target = dist_dir / "recomplauncher.json"
+    if not source.is_file():
+        return
+    shutil.copy2(source, target)
+    ok(f"recomplauncher.json → {target.relative_to(REPO_ROOT)}")
+
 def stage_voxel_shapes(dist_dir: Path) -> None:
     """Ship the 3D view's default tile shapes, merged under a local copy.
 
@@ -755,6 +764,7 @@ def build_version(version: str, env: dict, non_interactive: bool = False,
         # binary by tools/generate_sounds_embed.py) handles audio.
         stage_rando_logic(dist_dir)
         stage_voxel_shapes(dist_dir)
+        stage_recomplauncher_manifest(dist_dir)
         info("Slim mode — ROM assets/, assets_src/, and sounds.json are NOT copied.")
         info("tmc_pc will self-extract assets on first launch using the embedded extractor.")
         (dist_dir / ".assets_fingerprint").write_text(assets_fingerprint + "\n")
@@ -789,6 +799,7 @@ def build_version(version: str, env: dict, non_interactive: bool = False,
                 shutil.copytree(Path(backup_dir) / rel, dist_dir / rel, dirs_exist_ok=True)
     stage_rando_logic(dist_dir)
     stage_voxel_shapes(dist_dir)
+    stage_recomplauncher_manifest(dist_dir)
 
     sounds_src = REPO_ROOT / "assets" / "sounds.json"
     if sounds_src.exists():

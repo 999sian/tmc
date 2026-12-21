@@ -688,6 +688,7 @@ jobs:
           cp "$BIN_PATH" "$OUTDIR/${{ matrix.exe_name }}"
           cp assets/voxel_shapes.json "$OUTDIR/voxel_shapes.json"
           cp assets/rando/default.logic "$OUTDIR/assets/rando/default.logic"
+          cp recomplauncher.json "$OUTDIR/recomplauncher.json"
 
       - name: Create archive
         shell: bash
@@ -705,7 +706,7 @@ jobs:
           # Name the public payload files explicitly so ROMs, runtime caches,
           # and a leading "./" directory member never enter the archive.
           tar -czf "${ARCHIVE_BASE}.tar.gz" -C artifact \
-            "${{ matrix.exe_name }}" voxel_shapes.json assets/rando/default.logic
+            "${{ matrix.exe_name }}" voxel_shapes.json assets/rando/default.logic recomplauncher.json
           echo "archive_name=${ARCHIVE_BASE}.tar.gz" >> "$GITHUB_ENV"
 
       - name: Upload artifact

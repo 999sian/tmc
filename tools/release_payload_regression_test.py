@@ -28,11 +28,13 @@ class ReleasePayloadTests(unittest.TestCase):
                     exe: b'fake executable',
                     'voxel_shapes.json': b'{"public": {}}\n',
                     'assets/rando/default.logic': b'public default logic\n',
+                    'recomplauncher.json': b'{"format": 1}\n',
                 }
                 fixtures = {
                     'build/pc/' + exe: expected[exe],
                     'assets/voxel_shapes.json': expected['voxel_shapes.json'],
                     'assets/rando/default.logic': expected['assets/rando/default.logic'],
+                    'recomplauncher.json': expected['recomplauncher.json'],
                     'baserom.gba': b'private ROM must never ship',
                     'assets/usa/private.bin': b'ROM assets must never ship',
                     'artifact/stale': b'leftover must never ship',

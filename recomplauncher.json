@@ -1,0 +1,60 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Project Picori",
+  "repo": "999sian/tmc",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "The Legend of Zelda: The Minish Cap (GBA ROM)",
+      "destination": "baserom.gba",
+      "formats": [
+        {
+          "type": "file",
+          "extensions": ["gba"]
+        }
+      ],
+      "check": {
+        "ids": ["BZME", "BZMP", "BZMJ"]
+      }
+    }
+  ],
+  "start": {
+    "program": ["tmc_pc.exe", "tmc_pc"],
+    "args": ["--skip-launcher"]
+  },
+  "config": [
+    {
+      "format": "json",
+      "file": [
+        {
+          "path": "{install}/config.json"
+        }
+      ]
+    }
+  ],
+  "folders": {
+    "mods": [
+      {
+        "path": "{install}/mods"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "open": "mods"
+    }
+  ],
+  "saves": [
+    "{install}/tmc.sav",
+    "{install}/tmc_eu.sav",
+    "{install}/tmc_jp.sav",
+    "{install}/tmc.randomizer",
+    "{install}/tmc_eu.randomizer",
+    "{install}/tmc_jp.randomizer",
+    "{install}/tmc.softslots"
+  ]
+}
