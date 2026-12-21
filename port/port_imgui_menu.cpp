@@ -41,6 +41,7 @@ extern "C" int Port_GlslpRuntime_IsActive(void);
 #include "port_debug_actions.h"
 #include "port_runtime_config.h" /* PortInput enum (PORT_INPUT_*) */
 #include "item_ids.h"            /* ITEM_* / BOTTLE_CHARM_* enum ids (C++-safe split header) */
+#include <cmath>
 #include <cstring>               /* strcmp — group-header breaks in the item toggle list */
 #include <cstdio>                /* snprintf — dungeon selector labels */
 
