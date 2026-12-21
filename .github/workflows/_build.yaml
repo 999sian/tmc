@@ -567,6 +567,13 @@ jobs:
           xmake build -y debug_actions_test
           ./build/pc/debug_actions_test
 
+      - name: Build and run tts_text_test (Windows x86-64)
+        if: matrix.os_name == 'windows' && matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          xmake build -y tts_text_test
+          ./build/pc/tts_text_test.exe
+
       - name: Smoke test tmc_pc headless (Linux)
         if: matrix.os_name == 'linux'
         shell: bash

@@ -9,7 +9,9 @@
 #include "ui.h"
 #ifdef PC_PORT
 #include <stdio.h>
+#include "main.h"
 #include "../port/port_tts.h"
+#include "../port/port_tts_text.h"
 #endif
 
 #define MESSAGE_ADVANCE_KEYS (A_BUTTON | B_BUTTON | DPAD_ANY | R_BUTTON)
@@ -72,7 +74,7 @@ static Token sTtsToken;
 static u8 sTtsLineNo;   /* mirrors gTextRender._98.bytes.lineNo */
 static bool sTtsActive; /* false once we've spoken the final page or dialog ended */
 
-/* Walk sTtsToken forward, collecting printable bytes into a buffer
+/* Walk sTtsToken forward, collecting printable glyphs as UTF-8
  * until we hit a page boundary:
  *   - chr == 0 → end of dialog (mark inactive)
  *   - chr == 1 (newline) on line 1 → renderer would enter RENDER_WAIT,
@@ -87,11 +89,13 @@ static void PortTTSSpeakCurrentPage(void) {
     char buf[1024];
     size_t pos = 0;
     int iter = 0;
+    bool full = false;
 
     if (!Port_TTS_GetEnabled() || !sTtsActive)
         return;
+    const bool western = gSaveHeader->language != LANGUAGE_JP;
 
-    while (pos + 4 < sizeof(buf) && iter++ < 8192) {
+    while (iter++ < 8192) {
         u32 chr = GetCharacter(&sTtsToken);
         if (chr == 0) {
             sTtsActive = false;
@@ -100,8 +104,12 @@ static void PortTTSSpeakCurrentPage(void) {
         if (chr == 1) {
             if (sTtsLineNo == 0) {
                 sTtsLineNo = 1;
-                if (pos > 0 && buf[pos - 1] != ' ')
-                    buf[pos++] = ' ';
+                if (!full && pos > 0 && buf[pos - 1] != ' ') {
+                    if (pos == sizeof(buf) - 1)
+                        full = true;
+                    else
+                        buf[pos++] = ' ';
+                }
                 continue;
             }
             /* lineNo == 1 → next char would push the renderer into
@@ -112,15 +120,9 @@ static void PortTTSSpeakCurrentPage(void) {
             sTtsLineNo = 0;
             break;
         }
-        /* High byte 1 = "normal printable byte from text stream"
-         * (the default case in GetCharacter adds 0x100). Other
-         * non-zero high bytes are control wrappers (color, choice,
-         * wait, etc.) — skip them. */
-        if ((chr >> 8) != 1)
-            continue;
-        u8 c = (u8)(chr & 0xff);
-        if (c >= 0x20 && c < 0x80)
-            buf[pos++] = (char)c;
+        /* Even after truncating speech, advance to the same page boundary. */
+        if (!full)
+            full = !Port_TTS_AppendTextGlyph(buf, sizeof(buf), &pos, chr, western);
     }
 
     if (pos == 0)
@@ -170,21 +172,22 @@ void Port_TTS_SpeakTextIndex(u32 textIndex) {
     MemClear(&tok, sizeof(tok));
     sub_0805EEB4(&tok, textIndex);
     tok._c = (void*)&gUnk_08107BE0;
+    const bool western = gSaveHeader->language != LANGUAGE_JP;
 
-    while (pos + 4 < sizeof(buf) && iter++ < 8192) {
+    while (iter++ < 8192) {
         u32 chr = GetCharacter(&tok);
         if (chr == 0)
             break;
         if (chr == 1) {
-            if (pos > 0 && buf[pos - 1] != ' ')
+            if (pos > 0 && buf[pos - 1] != ' ') {
+                if (pos == sizeof(buf) - 1)
+                    break;
                 buf[pos++] = ' ';
+            }
             continue;
         }
-        if ((chr >> 8) != 1)
-            continue;
-        u8 c = (u8)(chr & 0xff);
-        if (c >= 0x20 && c < 0x80)
-            buf[pos++] = (char)c;
+        if (!Port_TTS_AppendTextGlyph(buf, sizeof(buf), &pos, chr, western))
+            break;
     }
 
     if (pos == 0)

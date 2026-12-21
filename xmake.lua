@@ -731,6 +731,7 @@ target("tmc_pc")
     add_rules("utils.bin2c", {extensions = {".png"}})
     add_files("docs/picori-logo.png", {rule = "utils.bin2c", nozeroend = true})
     add_files("port/port_tts.cpp")
+    add_files("port/port_tts_text.c")
     add_files("port/port_a11y_cues.c")     -- accessibility audio cues (surroundings scan, F10)
     add_files("port/port_a11y_audio.c")    -- spatialized tone cues (audio-thread mixer)
     add_files("port/port_debug_actions.c")
@@ -1015,7 +1016,7 @@ target("tmc_pc")
         end
         -- dbghelp: SymInitialize / SymFromAddr used by port_bugreport.cpp's
         -- WriteBacktraceWindows() for symbol resolution in the crash handler.
-        add_syslinks("winhttp", "winpthread", "dbghelp")
+        add_syslinks("winhttp", "winpthread", "dbghelp", "crypt32")
     end
     
     -- Math library
@@ -1149,6 +1150,14 @@ target("rng_golden_test")
     set_targetdir("build/pc")
     add_includedirs("port")
     add_files("port/port_rng_golden_test.c")
+target_end()
+
+target("tts_text_test")
+    set_kind("binary")
+    set_default(false)
+    set_languages("c11")
+    set_targetdir("build/pc")
+    add_files("port/port_tts_text.c", "port/port_tts_text_test.c")
 target_end()
 
 

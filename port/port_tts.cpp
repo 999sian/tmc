@@ -102,6 +102,7 @@ const char* Port_TTS_GetBackendName(void) {
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <wincrypt.h>
 #else
 #include <signal.h>
 #include <spawn.h>
@@ -428,9 +429,8 @@ void SpeakSay(const std::string& text, const PortTtsOptions& opts) {
  * and synthesises the text. The synth call is synchronous so we don't
  * need to track a finish event. */
 int RunPowerShell(const std::string& script) {
-    /* The subprocess takes ownership of the script via -Command. We
-     * need to escape any single quotes in the text to keep PowerShell
-     * happy. */
+    /* The script is ASCII, including its Base64 arguments. Text is
+     * decoded inside PowerShell, independent of the Windows code page. */
     std::string cmd = "powershell.exe -NoProfile -NonInteractive -Command \"" + script + "\"";
     STARTUPINFOA si{};
     si.cb = sizeof(si);
@@ -481,20 +481,22 @@ void KillCurrent() {
         TerminateProcess(h, 1);
 }
 
-std::string EscapePsString(const std::string& s) {
-    std::string out;
-    out.reserve(s.size() + 8);
-    for (char c : s) {
-        if (c == '\'')
-            out += "''";
-        else if (c == '"')
-            out += "`\"";
-        else if (c == '`')
-            out += "``";
-        else
-            out += c;
-    }
-    return out;
+std::string PowerShellUtf8Argument(const std::string& value) {
+    /* PowerShell treats typographic quotes as syntax too. Encode the
+     * data so neither quote style nor shell metacharacters are parsed. */
+    if (value.empty() || value.size() > MAXDWORD)
+        return {};
+    const auto* bytes = reinterpret_cast<const BYTE*>(value.data());
+    const DWORD size = static_cast<DWORD>(value.size());
+    constexpr DWORD flags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
+    DWORD encodedSize = 0;
+    if (!CryptBinaryToStringA(bytes, size, flags, nullptr, &encodedSize))
+        return {};
+    std::string encoded(encodedSize, '\0');
+    if (!CryptBinaryToStringA(bytes, size, flags, encoded.data(), &encodedSize))
+        return {};
+    encoded.resize(encodedSize);
+    return "[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + encoded + "'))";
 }
 
 void SpeakSapi(const std::string& text, const PortTtsOptions& opts) {
@@ -504,9 +506,15 @@ void SpeakSapi(const std::string& text, const PortTtsOptions& opts) {
      * escape complexity here). */
     int rate_pct = (int)((opts.rate - 0.5f) * 20.0f); /* -10..10 */
     int volume_pct = (int)(opts.volume * 100.0f);
+    const std::string speechArgument = PowerShellUtf8Argument(text);
+    if (speechArgument.empty())
+        return;
     std::string voicePick;
     if (opts.voice && *opts.voice) {
-        voicePick = "$s.SelectVoice('" + EscapePsString(opts.voice) + "');";
+        const std::string voiceArgument = PowerShellUtf8Argument(opts.voice);
+        if (voiceArgument.empty())
+            return;
+        voicePick = "$s.SelectVoice(" + voiceArgument + ");";
     }
     char rate_buf[16], vol_buf[16];
     std::snprintf(rate_buf, sizeof(rate_buf), "%d", rate_pct);
@@ -519,8 +527,8 @@ void SpeakSapi(const std::string& text, const PortTtsOptions& opts) {
                          "$s.Volume = " +
                          vol_buf +
                          ";"
-                         "$s.Speak('" +
-                         EscapePsString(text) + "')";
+                         "$s.Speak(" +
+                         speechArgument + ")";
     RunPowerShell(script);
 }
 #endif /* _WIN32 */
