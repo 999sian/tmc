@@ -58,7 +58,7 @@ static void EzloHintManager_Action2(EzloHintManager* this) {
      * holdy. */
     {
         extern bool Port_Reborn_IsEnabled(int feat);
-        if (Port_Reborn_IsEnabled(6 /* REBORN_FEAT_SKIP_EZLO_TUTORIALS */)) {
+        if (this->msg_idx != 0x0b22 && Port_Reborn_IsEnabled(6 /* REBORN_FEAT_SKIP_EZLO_TUTORIALS */)) {
             return;
         }
     }
