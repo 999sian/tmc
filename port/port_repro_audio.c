@@ -97,7 +97,7 @@ static void RunPass(FILE* f, u16 song, int withSfx) {
     for (int c = 0; c < kSeconds * kRate / kChunk; c++) {
         if (withSfx && c % 15 == 0) {
             m4aSongNumStart(sfx);
-            sfx = sfx >= SFX_221 ? SFX_ITEM_GET : sfx + 1;
+            sfx = sfx >= SFX_221 ? (u16)SFX_ITEM_GET : (u16)(sfx + 1);
         }
         m4aSoundMain();
         Port_M4A_Backend_Render(in, kChunk, false);

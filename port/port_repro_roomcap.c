@@ -40,6 +40,7 @@
 
 extern int Port_CaptureBaseFramebufferPNG(const char* path);
 extern int Port_CapturePresentationPNG(const char* path);
+extern bool32 Port_IsRoomHeaderPtrReadable(const void* ptr);
 
 /* Presentation readback is queued at the end of a frame; poll next tick. */
 static int RoomCap_Capture(const char* path) {
