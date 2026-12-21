@@ -508,6 +508,11 @@ void ClearReporterCallback() {
 } // namespace
 
 extern "C" void Port_EnsureAssetsReadyWithDisplay(SDL_Window* window, const u8* rom_data, u32 rom_size) {
+    if (Port_Rom_IsPatched()) {
+        std::fprintf(stderr,
+                     "[ASSET] patched/translated ROM detected — using ROM text, fonts, and graphics directly.\n");
+        return;
+    }
     const std::filesystem::path root = PreferredAssetRoot();
     const char* loadedRomPath = Port_GetLoadedRomPath();
     const std::filesystem::path rom =

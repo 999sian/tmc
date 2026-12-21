@@ -22,6 +22,7 @@
 #include "port_rom_stubs.h"
 #ifndef TMC_N64
 #include <SDL3/SDL.h>
+#include "port_rom_picker.h"
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,6 +64,11 @@ extern long readlink(const char*, char*, unsigned long);
 
 u8* gRomData = NULL;
 static char sLoadedRomPath[4096];
+static bool sRomIsPatched = false;
+
+bool Port_Rom_IsPatched(void) {
+    return sRomIsPatched;
+}
 
 const char* Port_GetLoadedRomPath(void) {
     return sLoadedRomPath[0] ? sLoadedRomPath : NULL;
@@ -148,6 +154,7 @@ void Port_Rom_ResetForRetry(void) {
     }
     gRomSize = 0;
     sLoadedRomPath[0] = '\0';
+    sRomIsPatched = false;
     /* sExtractedPages is cleared by Port_LoadRom on entry. */
 }
 
@@ -220,8 +227,9 @@ const char* Port_FindBaseRomPath(void) {
 #define ROM_EXTRACT_DIR "rom_data"
 #define ROM_PAGE_SHIFT 12
 #define ROM_PAGE_SIZE (1u << ROM_PAGE_SHIFT)              /* 4096 */
-#define ROM_EXPECTED_SIZE 0x1000000u                      /* 16 MB USA ROM */
-#define ROM_MAX_PAGES (ROM_EXPECTED_SIZE / ROM_PAGE_SIZE) /* 4096 */
+#define ROM_EXPECTED_SIZE 0x1000000u                 /* 16 MB retail ROM */
+#define ROM_MAX_SIZE 0x2000000u                      /* 32 MB expanded/patched ROM */
+#define ROM_MAX_PAGES (ROM_MAX_SIZE / ROM_PAGE_SIZE) /* 8192 */
 
 /* Bitfield: 1 = page already extracted this session */
 static u8 sExtractedPages[ROM_MAX_PAGES / 8];
@@ -1426,6 +1434,14 @@ void Port_LoadRom(const char* path) {
             /* The extracted-pages pass may already have sized the buffer at
              * the full ROM length; a longer file (padded dump) is read up to
              * the buffer rather than being called "loaded" without a read. */
+            if (fileSize > gRomSize && fileSize <= ROM_MAX_SIZE) {
+                u8* grown = (u8*)realloc(gRomData, fileSize);
+                if (grown) {
+                    memset(grown + gRomSize, 0, fileSize - gRomSize);
+                    gRomData = grown;
+                    gRomSize = fileSize;
+                }
+            }
             if (fileSize > gRomSize) {
                 fprintf(stderr, "WARNING: ROM %s is %u bytes; reading only the first %u\n", usedPath, fileSize,
                         gRomSize);
@@ -1501,6 +1517,14 @@ void Port_LoadRom(const char* path) {
             : gRomRegion == ROM_REGION_JP ? "JP"
                                           : "USA",
             R->gameCode);
+#ifndef TMC_N64
+    sRomIsPatched = !Port_RomPicker_IsKnownRetailSha1(gRomData, gRomSize);
+    if (sRomIsPatched) {
+        fprintf(stderr,
+                "[ROM] Patched/translated ROM detected (%u bytes) — reading text, fonts, and graphics directly from ROM.\n",
+                gRomSize);
+    }
+#endif
 
 #ifdef TMC_N64
     { /* Byte-order / alignment probe: compare against known GBA header bytes.
@@ -1824,7 +1848,7 @@ void Port_LoadRom(const char* path) {
      * USA). These overrides reseed gTranslations / gSpritePtrs / area tables from
      * that cache, so applying them against non-USA ROMs clobbers the region-correct
      * data resolved above with USA content. Only override for USA. */
-    if (gRomRegion == ROM_REGION_USA) {
+    if (gRomRegion == ROM_REGION_USA && !sRomIsPatched) {
         if (Port_LoadTextsFromAssets()) {
             fprintf(stderr, "gTranslations overridden from extracted assets.\n");
         }

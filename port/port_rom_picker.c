@@ -336,33 +336,90 @@ static const struct {
     { "9cdb56fa79bba13158b81925c1f3641251326412", "", "JP Demo" },
 };
 
-/* Validate that `data` is a real TMC ROM by hash. Returns the region
- * tag ("USA" / "EU" / "JP" / "USA Demo" / "JP Demo") or NULL.
- *
- * Filename is intentionally irrelevant — users pick whatever they
- * named their dump. A fast size pre-check (16 MiB ± slop, 4 MiB
- * demos) rules out obvious junk before we pay for the hashes. */
-static const char* ValidateRomBuffer(const void* data, size_t len) {
-    if (len < 0x00200000 || len > 0x01010000)
-        return NULL;
+static uint32_t ReadLE32(const uint8_t* p) {
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
 
+static bool IsValidGbaRomPtr(const uint8_t* data, size_t len, size_t tableOffset) {
+    if (tableOffset + 4u > len)
+        return false;
+    const uint32_t ptr = ReadLE32(data + tableOffset);
+    return ptr >= 0x08000000u && (size_t)(ptr - 0x08000000u) < len;
+}
+
+static const char* ValidatePatchedTmcRom(const uint8_t* data, size_t len) {
+    static const uint8_t kGbaLogoPrefix[16] = {
+        0x24, 0xFF, 0xAE, 0x51, 0x69, 0x9A, 0xA2, 0x21,
+        0x3D, 0x84, 0x82, 0x0A, 0x84, 0xE4, 0x09, 0xAD,
+    };
+    if (len < 0x01000000u || len > 0x02000000u || (len & 3u) != 0)
+        return NULL;
+    if (data[0xB2] != 0x96 || memcmp(data + 0x04, kGbaLogoPrefix, sizeof(kGbaLogoPrefix)) != 0)
+        return NULL;
+    uint8_t sum = 0;
+    for (size_t i = 0xA0; i <= 0xBC; ++i)
+        sum = (uint8_t)(sum + data[i]);
+    if (data[0xBD] != (uint8_t)(-(int)(sum + 0x19)))
+        return NULL;
+    if (memcmp(data + 0xB0, "01", 2) != 0)
+        return NULL;
+    if (memcmp(data + 0xAC, "BZME", 4) == 0) {
+        if (IsValidGbaRomPtr(data, len, 0x109214u + 4u) && IsValidGbaRomPtr(data, len, 0x109248u))
+            return "USA (Patched)";
+    } else if (memcmp(data + 0xAC, "BZMP", 4) == 0) {
+        if (IsValidGbaRomPtr(data, len, 0x108968u + 4u) && IsValidGbaRomPtr(data, len, 0x10899Cu))
+            return "EU (Patched)";
+    } else if (memcmp(data + 0xAC, "BZMJ", 4) == 0) {
+        if (IsValidGbaRomPtr(data, len, 0x108ED8u) && IsValidGbaRomPtr(data, len, 0x108F0Cu))
+            return "JP (Patched)";
+    }
+    return NULL;
+}
+
+bool Port_RomPicker_IsKnownRetailSha1(const void* data, size_t len) {
+    if (!data || len < 0x00200000u || len > 0x01010000u)
+        return false;
     char hex[41];
     Sha1HexOfBuffer(data, len, hex);
     for (size_t i = 0; i < sizeof(kKnownTmcRoms) / sizeof(kKnownTmcRoms[0]); ++i) {
         if (strcmp(hex, kKnownTmcRoms[i].sha1) != 0)
             continue;
-        /* SHA-1 matched. SHA-1 is collision-broken, so when we have a
-         * SHA-256 for this dump require it to match too — a forged file
-         * cannot collide on both. (Demo dumps have no SHA-256: SHA-1 only.) */
         if (kKnownTmcRoms[i].sha256 && kKnownTmcRoms[i].sha256[0]) {
             char hex256[65];
             Sha256HexOfBuffer(data, len, hex256);
             if (strcmp(hex256, kKnownTmcRoms[i].sha256) != 0)
-                return NULL;
+                return false;
         }
-        return kKnownTmcRoms[i].region;
+        return true;
     }
-    return NULL;
+    return false;
+}
+
+/* Validate that `data` is a real or patched TMC ROM. Returns the region
+ * tag ("USA" / "EU" / "JP" / "USA Demo" / "JP Demo" / "* (Patched)") or NULL. */
+const char* Port_RomPicker_ValidateRomBuffer(const void* data, size_t len) {
+    if (!data || len < 0x00200000u || len > 0x02000000u)
+        return NULL;
+
+    if (len <= 0x01010000u) {
+        char hex[41];
+        Sha1HexOfBuffer(data, len, hex);
+        for (size_t i = 0; i < sizeof(kKnownTmcRoms) / sizeof(kKnownTmcRoms[0]); ++i) {
+            if (strcmp(hex, kKnownTmcRoms[i].sha1) != 0)
+                continue;
+            /* SHA-1 matched. SHA-1 is collision-broken, so when we have a
+             * SHA-256 for this dump require it to match too — a forged file
+             * cannot collide on both. (Demo dumps have no SHA-256: SHA-1 only.) */
+            if (kKnownTmcRoms[i].sha256 && kKnownTmcRoms[i].sha256[0]) {
+                char hex256[65];
+                Sha256HexOfBuffer(data, len, hex256);
+                if (strcmp(hex256, kKnownTmcRoms[i].sha256) != 0)
+                    return NULL;
+            }
+            return kKnownTmcRoms[i].region;
+        }
+    }
+    return ValidatePatchedTmcRom((const uint8_t*)data, len);
 }
 
 #ifndef __ANDROID__
@@ -498,7 +555,7 @@ int Port_RomPicker_PromptAndInstall(void) {
     /* Accept the .zip a dump often ships in: swap in its first .gba. */
     if (Port_RomZip_IsZip(romData, romLen)) {
         size_t gbaLen = 0;
-        void* gba = Port_RomZip_ExtractGba(romData, romLen, 0x01010000, &gbaLen);
+        void* gba = Port_RomZip_ExtractGba(romData, romLen, 0x02010000, &gbaLen);
         SDL_free(romData);
         if (!gba) {
             char msg[4608];
@@ -516,24 +573,25 @@ int Port_RomPicker_PromptAndInstall(void) {
         romLen = gbaLen;
     }
 
-    const char* region = ValidateRomBuffer(romData, romLen);
+    const char* region = Port_RomPicker_ValidateRomBuffer(romData, romLen);
     if (!region) {
         char hex[41];
         Sha1HexOfBuffer(romData, romLen, hex);
         SDL_free(romData);
         char msg[5120];
         snprintf(msg, sizeof(msg),
-                 "That file's SHA-1 doesn't match any known TMC ROM:\n\n"
+                 "That file doesn't match a known or valid patched TMC ROM:\n\n"
                  "  Path:     %s\n"
                  "  SHA-1:    %s\n\n"
-                 "Accepted hashes:\n"
+                 "Accepted official hashes:\n"
                  "  USA      b4bd50e4131b027c334547b4524e2dbbd4227130\n"
                  "  EU       cff199b36ff173fb6faf152653d1bccf87c26fb7\n"
                  "  JP       6c5404a1effb17f481f352181d0f1c61a2765c5d\n"
                  "  USA Demo 63fcad218f9047b6a9edbb68c98bd0dec322d7a1\n"
                  "  JP Demo  9cdb56fa79bba13158b81925c1f3641251326412\n\n"
-                 "If your dump matches one of these by hash but the picker\n"
-                 "still rejects it, something's mangling the bytes on disk.",
+                 "Patched/fan-translated Minish Cap ROMs (16-32 MiB, e.g. Russian/\n"
+                 "Zelda64rus) are also accepted when they have a valid GBA header\n"
+                 "and text/font tables.",
                  sPickPath, hex);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Wrong ROM", msg, NULL);
         return -1;
