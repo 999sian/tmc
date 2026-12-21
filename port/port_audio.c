@@ -13,8 +13,8 @@
 #define __ATOMIC_RELAXED 0
 #define __ATOMIC_ACQUIRE 2
 #define __ATOMIC_RELEASE 3
-static inline long port_msvc_load_bool(const bool* p) {
-    return _InterlockedOr((volatile long*)p, 0);
+static inline bool port_msvc_load_bool(const bool* p) {
+    return _InterlockedOr8((volatile char*)p, 0) != 0;
 }
 static inline void port_msvc_store_bool(bool* p, bool v) {
     _InterlockedExchange8((volatile char*)p, v ? 1 : 0);
