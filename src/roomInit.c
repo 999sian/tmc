@@ -439,7 +439,7 @@ void sub_StateChange_HouseInteriors1_Inn1F(void) {
     }
 }
 
-extern u32* gUnk_080D6A74[];
+extern u32* TileEntities_HouseInteriors1_InnWestRoom_Dynamic[];
 
 u32 sub_unk3_HouseInteriors1_InnWestRoom(void) {
     u32 index;
@@ -454,7 +454,7 @@ u32 sub_unk3_HouseInteriors1_InnWestRoom(void) {
 #ifdef PC_PORT
     gRoomVars.properties[3] = (void*)Port_ReadActiveRomPtrTable(gRomOffsets->innWestEntities, index);
 #else
-    gRoomVars.properties[3] = gUnk_080D6A74[index];
+    gRoomVars.properties[3] = TileEntities_HouseInteriors1_InnWestRoom_Dynamic[index];
 #endif
     return 1;
 }
@@ -471,7 +471,7 @@ void sub_StateChange_HouseInteriors1_InnWestRoom(void) {
     }
 }
 
-extern u32* gUnk_080D6B18[];
+extern u32* TileEntities_HouseInteriors1_InnMiddleRoom_Dynamic[];
 
 u32 sub_unk3_HouseInteriors1_InnMiddleRoom(void) {
     u32 index;
@@ -486,7 +486,7 @@ u32 sub_unk3_HouseInteriors1_InnMiddleRoom(void) {
 #ifdef PC_PORT
     gRoomVars.properties[3] = (void*)Port_ReadActiveRomPtrTable(gRomOffsets->innMiddleEntities, index);
 #else
-    gRoomVars.properties[3] = gUnk_080D6B18[index];
+    gRoomVars.properties[3] = TileEntities_HouseInteriors1_InnMiddleRoom_Dynamic[index];
 #endif
     return 1;
 }
@@ -501,7 +501,7 @@ void sub_StateChange_HouseInteriors1_InnMiddleRoom(void) {
     }
 }
 
-extern u32* gUnk_080D6BB8[];
+extern u32* TileEntities_HouseInteriors1_InnEastRoom_Dynamic[];
 
 u32 sub_unk3_HouseInteriors1_InnEastRoom(void) {
     s32 index;
@@ -516,7 +516,7 @@ u32 sub_unk3_HouseInteriors1_InnEastRoom(void) {
 #ifdef PC_PORT
     gRoomVars.properties[3] = (void*)Port_ReadActiveRomPtrTable(gRomOffsets->innEastEntities, (u32)index);
 #else
-    gRoomVars.properties[3] = gUnk_080D6BB8[index];
+    gRoomVars.properties[3] = TileEntities_HouseInteriors1_InnEastRoom_Dynamic[index];
 #endif
     return 1;
 }

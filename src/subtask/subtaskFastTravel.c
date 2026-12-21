@@ -105,7 +105,7 @@ u32 sub_080A6D74(u32 param_1) {
 void Subtask_FastTravel_2(void) {
     u32 tmp;
     if (REGION_IS_EU) {
-        switch (sub_08056338()) {
+        switch (MessageGetSelectedChoice()) {
             case 0:
                 gMenu.field_0x0 = 2;
                 break;
@@ -121,7 +121,7 @@ void Subtask_FastTravel_2(void) {
             SetMenuType(3);
         }
     } else {
-        switch (sub_08056338()) {
+        switch (MessageGetSelectedChoice()) {
             case 0:
                 gMenu.field_0x0 = 2;
                 tmp = 3;

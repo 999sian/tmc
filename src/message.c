@@ -317,7 +317,11 @@ bool Message_CopyTextCanvas(u8* pixels, int capacity, int* x, int* y, int* width
 #endif
 
 typedef struct {
-    u8 unk_00;
+#ifdef PC_PORT
+    u8 status;
+#else
+    MessageChoiceStatus status : 8;
+#endif
     u8 unk_01[1];
     s8 choiceCount;
     s8 currentChoice;
@@ -333,12 +337,12 @@ extern MessageChoices gMessageChoices;
 
 extern u8 gTextGfxBuffer[0xD00];
 
-s32 sub_08056338(void) {
+s32 MessageGetSelectedChoice(void) {
     s32 result;
 
     result = -1;
-    if (((gMessage.state & MESSAGE_ACTIVE) == 0) && (gUnk_02000040.unk_00 == 3))
-        result = gUnk_02000040.unk_01;
+    if (((gMessage.state & MESSAGE_ACTIVE) == 0) && (gMessageChoiceSelection.status == MESSAGE_CHOICE_STATUS_SELECTED))
+        result = gMessageChoiceSelection.choice;
     return result;
 }
 
@@ -396,7 +400,7 @@ void MessageInitialize(void) {
     MemClear(&gTextRender, sizeof(gTextRender));
     MemClear(&gNewWindow, sizeof(gNewWindow));
     MemClear(&gCurrentWindow, sizeof(gCurrentWindow));
-    MemClear(&gUnk_02000040, 4);
+    MemClear(&gMessageChoiceSelection, sizeof(gMessageChoiceSelection));
 }
 
 void MessageMain(void) {
@@ -632,7 +636,7 @@ u16 RunTextCommand(TextRender* this) {
         chr = GetCharacter(&this->curToken);
         switch (chr) {
             case 0:
-                if (gUnk_02000040.unk_00 == 1) {
+                if (gMessageChoiceSelection.status == MESSAGE_CHOICE_STATUS_1) {
                     this->renderStatus = RENDER_ENQUIRY;
                     if (!REGION_IS_EU) {
                         SwitchChoice(0, 0);
@@ -693,11 +697,11 @@ u16 RunTextCommand(TextRender* this) {
                 this->message.textWindowPosY = this->curToken.param;
                 break;
             case 12:
-                if (gUnk_02000040.unk_00 != 1) {
-                    MemClear(&gUnk_02000040, 4);
+                if (gMessageChoiceSelection.status != MESSAGE_CHOICE_STATUS_1) {
+                    MemClear(&gMessageChoiceSelection, sizeof(gMessageChoiceSelection));
                     MemClear(&gMessageChoices, sizeof(gMessageChoices));
-                    gMessageChoices.unk_00 = 1;
-                    gUnk_02000040.unk_00 = 1;
+                    gMessageChoices.status = MESSAGE_CHOICE_STATUS_1;
+                    gMessageChoiceSelection.status = MESSAGE_CHOICE_STATUS_1;
                 }
                 if (gMessageChoices.choiceCount > 3)
                     break;
@@ -781,8 +785,8 @@ void TextDispEnquiry(TextRender* this) {
                 src = gUnk_08107C0F;
             }
             sub_0805EF40(&this->curToken, src);
-            gUnk_02000040.unk_01 = gMessageChoices.currentChoice;
-            gUnk_02000040.unk_00 = 3;
+            gMessageChoiceSelection.choice = gMessageChoices.currentChoice;
+            gMessageChoiceSelection.status = MESSAGE_CHOICE_STATUS_SELECTED;
             MemClear(&gMessageChoices, sizeof(gMessageChoices));
             SoundReq(SFX_TEXTBOX_SELECT);
             this->renderStatus = RENDER_UPDATE;
@@ -812,8 +816,8 @@ void TextDispEnquiry(TextRender* this) {
     } else {
         doSwitch = 0;
     }
-    if (gUnk_02000040.unk_00 == 1) {
-        gMessageChoices.unk_00 = gUnk_02000040.unk_00 = 2;
+    if (gMessageChoiceSelection.status == MESSAGE_CHOICE_STATUS_1) {
+        gMessageChoices.status = gMessageChoiceSelection.status = MESSAGE_CHOICE_STATUS_2;
         doSwitch = 1;
     }
     if (doSwitch) {

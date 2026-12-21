@@ -3,6 +3,7 @@
 ## v1.0.0 (2026-12-21)
 
 ### Merged Community Pull Requests
+- Synced upstream zeldaret/tmc decompilation through PR #710 (beaf1ade0).
 - Widen the F8 ribbon `Close X` button for easier clicking (#232).
 - Prevent input leaking into gameplay when closing the F8 menu, and optionally pause the game while the menu is open (#233, #234; fixes #225).
 - Fix invisible Gleerok lava damage (#244; fixes #245).

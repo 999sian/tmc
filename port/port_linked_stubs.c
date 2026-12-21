@@ -64,7 +64,8 @@ u32 gUsedPalettes;
 // Pointers
 struct_02000010 gUnk_02000010;
 u8 gUnk_02000030[0x10]; /* EWRAM marker, 16 bytes gap */
-struct_02000040 gUnk_02000040;
+MessageChoiceSelection gMessageChoiceSelection;
+const u16 gScriptCommand_PlayerIdle_Reference = 0x0449;
 void* gUnk_020000B0 = NULL; /* Entity* pointer (8 bytes on 64-bit) */
 struct_gUnk_020000C0 gUnk_020000C0[0x30];
 /* gUnk_02001A3C is NOT a separate object: on GBA 0x02001A3C == gPaletteList

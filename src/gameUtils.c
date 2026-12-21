@@ -614,9 +614,9 @@ void DisplayEzloMessage(void) {
 void CreateMiscManager(void) {
     Entity* e = NULL;
 
-    if (gRoomTransition.field31)
+    if (gRoomTransition.ezlo_startup_hint)
         return;
-    gRoomTransition.field31 = 1;
+    gRoomTransition.ezlo_startup_hint = TRUE;
     gRoomTransition.location = gArea.locationIndex;
     e = (Entity*)GetEmptyManager();
     if (e == NULL)

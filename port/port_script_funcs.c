@@ -356,9 +356,9 @@ extern void sub_0806C280();
 extern void sub_0806C2A0();
 extern void sub_0806C4A8();
 extern void sub_0806C4DC();
-extern void sub_0806C578();
-extern void sub_0806C588();
-extern void sub_0806C598();
+extern void Emma_GoToWestRoom();
+extern void Emma_GoToMiddleRoom();
+extern void Emma_GoToEastRoom();
 extern void sub_0806C70C();
 extern void sub_0806C90C();
 extern void sub_0806CA5C();
@@ -766,9 +766,9 @@ static const ScriptFuncEntry sScriptFuncTable[] = {
     { 0x0806C4A9, (void (*)(void))sub_0806C4A8 },
     { 0x0806C4DD, (void (*)(void))sub_0806C4DC },
     { 0x0806C4F9, (void (*)(void))Mama_MakeInteractable },
-    { 0x0806C579, (void (*)(void))sub_0806C578 },
-    { 0x0806C589, (void (*)(void))sub_0806C588 },
-    { 0x0806C599, (void (*)(void))sub_0806C598 },
+    { 0x0806C579, (void (*)(void))Emma_GoToWestRoom },
+    { 0x0806C589, (void (*)(void))Emma_GoToMiddleRoom },
+    { 0x0806C599, (void (*)(void))Emma_GoToEastRoom },
     { 0x0806C675, (void (*)(void))Teachers_MakeInteractable },
     { 0x0806C70D, (void (*)(void))sub_0806C70C },
     { 0x0806C871, (void (*)(void))WindTribespeople_MakeInteractable },
@@ -1260,9 +1260,9 @@ static const ScriptFuncEntry sScriptFuncTable_EU[] = {
     { 0x0806BF21, (void (*)(void))sub_0806C4A8 },
     { 0x0806BF55, (void (*)(void))sub_0806C4DC },
     { 0x0806BF71, (void (*)(void))Mama_MakeInteractable },
-    { 0x0806BFF1, (void (*)(void))sub_0806C578 },
-    { 0x0806C001, (void (*)(void))sub_0806C588 },
-    { 0x0806C011, (void (*)(void))sub_0806C598 },
+    { 0x0806BFF1, (void (*)(void))Emma_GoToWestRoom },
+    { 0x0806C001, (void (*)(void))Emma_GoToMiddleRoom },
+    { 0x0806C011, (void (*)(void))Emma_GoToEastRoom },
     { 0x0806C0ED, (void (*)(void))Teachers_MakeInteractable },
     { 0x0806C185, (void (*)(void))sub_0806C70C },
     { 0x0806C2E9, (void (*)(void))WindTribespeople_MakeInteractable },
@@ -1737,9 +1737,9 @@ static const ScriptFuncEntry sScriptFuncTable_JP[] = {
     { 0x0806C2E5, (void (*)(void))sub_0806C4A8 },
     { 0x0806C319, (void (*)(void))sub_0806C4DC },
     { 0x0806C335, (void (*)(void))Mama_MakeInteractable },
-    { 0x0806C3B5, (void (*)(void))sub_0806C578 },
-    { 0x0806C3C5, (void (*)(void))sub_0806C588 },
-    { 0x0806C3D5, (void (*)(void))sub_0806C598 },
+    { 0x0806C3B5, (void (*)(void))Emma_GoToWestRoom },
+    { 0x0806C3C5, (void (*)(void))Emma_GoToMiddleRoom },
+    { 0x0806C3D5, (void (*)(void))Emma_GoToEastRoom },
     { 0x0806C4B1, (void (*)(void))Teachers_MakeInteractable },
     { 0x0806C549, (void (*)(void))sub_0806C70C },
     { 0x0806C6AD, (void (*)(void))WindTribespeople_MakeInteractable },
