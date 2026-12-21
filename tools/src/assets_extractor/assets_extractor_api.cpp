@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -36,7 +37,9 @@ static std::string Fnv1aHex(const uint8_t* data, std::size_t size) {
         h ^= data[i];
         h *= 1099511628211ULL;
     }
-    return fmt::format("{:016x}", h);
+    char out[17];
+    std::snprintf(out, sizeof(out), "%016llx", static_cast<unsigned long long>(h));
+    return std::string(out);
 }
 
 static std::string Fnv1aFileHex(const std::filesystem::path& path) {
@@ -54,7 +57,9 @@ static std::string Fnv1aFileHex(const std::filesystem::path& path) {
             h *= 1099511628211ULL;
         }
     }
-    return fmt::format("{:016x}", h);
+    char out[17];
+    std::snprintf(out, sizeof(out), "%016llx", static_cast<unsigned long long>(h));
+    return std::string(out);
 }
 
 RomFingerprint ComputeRomFingerprint(const std::filesystem::path& rom_path) {
