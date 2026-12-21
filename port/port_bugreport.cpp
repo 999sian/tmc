@@ -217,8 +217,9 @@ extern "C" int Port_CaptureBaseFramebufferPNG(const char* path) {
     return WriteScreenshotPNG(std::filesystem::path(path)) ? 1 : 0;
 }
 
+extern "C" const char* Port_Save_GetActivePath(void);
+
 bool CopySaveFile(const std::filesystem::path& dest) {
-    extern "C" const char* Port_Save_GetActivePath(void);
     const char* active = Port_Save_GetActivePath();
     const char* savePath = (active && active[0]) ? active : "tmc.sav";
     std::error_code ec;
