@@ -347,6 +347,13 @@ jobs:
           cc -I port -O2 port/port_rom_zip.c port/port_rom_zip_test.c -lz -o /tmp/rom_zip_test
           /tmp/rom_zip_test
 
+      - name: ROM soft-patcher test (Linux)
+        if: matrix.os_name == 'linux'
+        shell: bash
+        run: |
+          cc -I port -O2 -Wall -Wextra port/port_rom_patch.c port/port_rom_patch_test.c -o /tmp/rom_patch_test
+          /tmp/rom_patch_test
+
       - name: PPU affine-latch unit test (Linux)
         if: matrix.os_name == 'linux'
         shell: bash

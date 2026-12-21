@@ -377,6 +377,8 @@ int Port_Config_PreferredRegion(void);
 void Port_Config_SetPreferredRegion(int region);
 int Port_Config_PreferredLanguage(void);
 void Port_Config_SetPreferredLanguage(int lang);
+const char* Port_Config_RomPatch(void);
+void Port_Config_SetRomPatch(const char* path);
 #ifdef launcher
 void Port_Config_SetPortSettingsMenuEnabled(bool enabled);
 const char* Port_Config_InputUiLabel(PortInput input);

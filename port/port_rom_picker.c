@@ -359,8 +359,12 @@ static const char* ValidatePatchedTmcRom(const uint8_t* data, size_t len) {
     uint8_t sum = 0;
     for (size_t i = 0xA0; i <= 0xBC; ++i)
         sum = (uint8_t)(sum + data[i]);
-    if (data[0xBD] != (uint8_t)(-(int)(sum + 0x19)))
-        return NULL;
+    if (data[0xBD] != (uint8_t)(-(int)(sum + 0x19))) {
+        fprintf(stderr,
+                "[rom-picker] warning: patched ROM header complement checksum mismatch at 0xBD (expected 0x%02X, got "
+                "0x%02X); continuing.\n",
+                (unsigned)(uint8_t)(-(int)(sum + 0x19)), (unsigned)data[0xBD]);
+    }
     if (memcmp(data + 0xB0, "01", 2) != 0)
         return NULL;
     if (memcmp(data + 0xAC, "BZME", 4) == 0) {
@@ -620,4 +624,43 @@ int Port_RomPicker_PromptAndInstall(void) {
     fprintf(stderr, "[rom-picker] installed %s ROM -> %s\n", region, dst);
     snprintf(sInstalledPath, sizeof(sInstalledPath), "%s", dst);
     return 0;
+}
+
+int Port_RomPicker_PromptForPatch(char* outPath, size_t outCap) {
+#ifdef __ANDROID__
+    (void)outPath;
+    (void)outCap;
+    return -1;
+#else
+    if (!outPath || outCap == 0)
+        return -1;
+    outPath[0] = '\0';
+
+    SDL_DialogFileFilter filters[] = {
+        { "ROM Patch", "ips;bps;ups;xdelta;xdelta3;delta;vcdiff" },
+        { "All files", "*" },
+    };
+
+    SDL_SetAtomicInt(&sPickStatus, PICK_PENDING);
+    sPickPath[0] = '\0';
+    SDL_ShowOpenFileDialog(RomPickerCallback, NULL, NULL, filters, 2, NULL, false);
+
+    while (SDL_GetAtomicInt(&sPickStatus) == PICK_PENDING) {
+        SDL_PumpEvents();
+        SDL_Event ev;
+        while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_QUIT) {
+                SDL_SetAtomicInt(&sPickStatus, PICK_CANCELLED);
+                break;
+            }
+        }
+        SDL_Delay(16);
+    }
+
+    if (SDL_GetAtomicInt(&sPickStatus) != PICK_SUCCESS || !sPickPath[0])
+        return -1;
+
+    snprintf(outPath, outCap, "%s", sPickPath);
+    return 0;
+#endif
 }

@@ -489,6 +489,7 @@ int main(int argc, char* argv[]) {
     bool noAudio = false;
     bool skipLauncher = false;
     const char* glslpPath = NULL;
+    const char* patchPath = NULL;
     if (argc > 1) {
         for (int i = 1; i < argc; i++) {
             if (strncmp(argv[i], "--window_scale=", 15) == 0) {
@@ -505,6 +506,8 @@ int main(int argc, char* argv[]) {
                 noAudio = true;
             } else if (strncmp(argv[i], "--glslp=", 8) == 0) {
                 glslpPath = argv[i] + 8;
+            } else if (strncmp(argv[i], "--patch=", 8) == 0) {
+                patchPath = argv[i] + 8;
             } else if (strcmp(argv[i], "--skip-launcher") == 0) {
                 skipLauncher = true;
             } else if (strcmp(argv[i], "--console-parity") == 0) {
@@ -516,7 +519,7 @@ int main(int argc, char* argv[]) {
             } else if (strcmp(argv[i], "--help") == 0) {
                 fprintf(stderr,
                         "Usage: %s [--window_scale=<value>] [--loose-assets] [--no-audio] [--glslp=<path>] "
-                        "[--console-parity] [--skip-launcher]\n",
+                        "[--patch=<path>] [--console-parity] [--skip-launcher]\n",
                         argv[0]);
                 fprintf(stderr, "  --window_scale=<value>: Set the window scale (1-10, default is 3)\n");
                 fprintf(stderr,
@@ -525,6 +528,9 @@ int main(int argc, char* argv[]) {
                 fprintf(stderr, "  --glslp=<path>:         Load a libretro .glslp shader preset (requires "
                                 "--gpu_renderer=y build).\n");
                 fprintf(stderr, "                          Equivalent to setting TMC_GLSLP_PRESET=<path> env var.\n");
+                fprintf(stderr,
+                        "  --patch=<path>:         Soft-patch the ROM in memory (.ips/.bps/.ups/.xdelta/.delta/.vcdiff).\n");
+                fprintf(stderr, "                          Pass 'none' to disable auto sidecar patching. Env: TMC_ROM_PATCH.\n");
                 fprintf(stderr,
                         "  --console-parity:       Force hardware-equivalent behavior for legitimate speedruns\n");
                 fprintf(
@@ -556,6 +562,15 @@ int main(int argc, char* argv[]) {
 #else
         extern int setenv(const char*, const char*, int);
         setenv("TMC_GLSLP_PRESET", glslpPath, /*overwrite=*/1);
+#endif
+    }
+    if (patchPath) {
+#if defined(_WIN32)
+        extern int _putenv_s(const char*, const char*);
+        _putenv_s("TMC_ROM_PATCH", patchPath);
+#else
+        extern int setenv(const char*, const char*, int);
+        setenv("TMC_ROM_PATCH", patchPath, /*overwrite=*/1);
 #endif
     }
 

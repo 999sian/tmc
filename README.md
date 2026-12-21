@@ -275,6 +275,10 @@ features. Both are distributed here under the GPL-3.0, with attribution in
 [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) and
 [`docs/reborn-parity.md`](docs/reborn-parity.md).
 
+For fan-translated ROMs and in-memory `.ips`/`.bps`/`.ups`/`.xdelta`/`.delta`
+soft-patching (including Russian/Zelda64rus, Brazilian Portuguese, and USA
+Multi-Language), see [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md).
+
 This project also builds on the zeldaret/tmc decompilation of a copyrighted
 game. All Nintendo intellectual property remains owned by Nintendo; a
 legitimately-owned ROM is required.

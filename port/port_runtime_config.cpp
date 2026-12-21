@@ -144,6 +144,7 @@ bool sVoxelWallFade = true;
 /* Voxel view camera elevation in degrees (F8 stepper). */
 int sVoxelPitch = 50;
 int sPreferredRegion = -1;
+std::string sRomPatch;
 int sPreferredLanguage = -1;
 /* Widescreen pillarbox config — applied in port_ppu.cpp's present path.
  * The frame fills as much of the window as its aspect allows; whatever the
@@ -408,6 +409,7 @@ const StrCfg kStrCfg[] = {
     { "shader_preset", &sShaderPreset, "" },
     { "ra_username", &sRaUsername, "" },
     { "ra_token", &sRaToken, "" },
+    { "rom_patch", &sRomPatch, "" },
 };
 const FloatCfg kFloatCfg[] = {
     { "tts_rate", &sTtsRate, 0.5 },
@@ -1187,6 +1189,16 @@ extern "C" int Port_Config_PreferredLanguage(void) {
 extern "C" void Port_Config_SetPreferredLanguage(int lang) {
     sPreferredLanguage = lang;
     sConfigJson["preferred_language"] = lang;
+    SaveConfig();
+}
+
+extern "C" const char* Port_Config_RomPatch(void) {
+    return sRomPatch.c_str();
+}
+
+extern "C" void Port_Config_SetRomPatch(const char* path) {
+    sRomPatch = (path != nullptr) ? path : "";
+    sConfigJson["rom_patch"] = sRomPatch;
     SaveConfig();
 }
 

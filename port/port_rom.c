@@ -23,6 +23,7 @@
 #ifndef TMC_N64
 #include <SDL3/SDL.h>
 #include "port_rom_picker.h"
+#include "port_rom_patch.h"
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,10 +65,16 @@ extern long readlink(const char*, char*, unsigned long);
 
 u8* gRomData = NULL;
 static char sLoadedRomPath[4096];
+static char sActivePatchPath[4096];
 static bool sRomIsPatched = false;
+static bool sSoftPatchApplied = false;
 
 bool Port_Rom_IsPatched(void) {
     return sRomIsPatched;
+}
+
+const char* Port_Rom_GetActivePatchPath(void) {
+    return sActivePatchPath[0] ? sActivePatchPath : NULL;
 }
 
 const char* Port_GetLoadedRomPath(void) {
@@ -154,7 +161,9 @@ void Port_Rom_ResetForRetry(void) {
     }
     gRomSize = 0;
     sLoadedRomPath[0] = '\0';
+    sActivePatchPath[0] = '\0';
     sRomIsPatched = false;
+    sSoftPatchApplied = false;
     /* sExtractedPages is cleared by Port_LoadRom on entry. */
 }
 
@@ -1341,6 +1350,146 @@ static FILE* TryOpenRom(const char** paths, int count, char* foundPath, int foun
     return NULL;
 }
 
+#ifndef TMC_N64
+static int FileExistsReadable(const char* path) {
+    if (!path || !path[0])
+        return 0;
+    FILE* pf = fopen(path, "rb");
+    if (!pf)
+        return 0;
+    fclose(pf);
+    return 1;
+}
+
+static int ResolveSoftPatchPath(const char* romPath, char* outPath, size_t outCap) {
+    static const char* const kExts[] = { ".ips", ".bps", ".ups", ".xdelta", ".xdelta3", ".delta", ".vcdiff" };
+    if (!outPath || outCap == 0)
+        return 0;
+    outPath[0] = '\0';
+
+    const char* req = getenv("TMC_ROM_PATCH");
+    if (!req || !req[0])
+        req = Port_Config_RomPatch();
+    if (req && req[0]) {
+        if (strcmp(req, "none") == 0 || strcmp(req, "NONE") == 0 || strcmp(req, "off") == 0)
+            return 0;
+        if (FileExistsReadable(req)) {
+            snprintf(outPath, outCap, "%s", req);
+            return 1;
+        }
+        static const char* const kSubdirs[] = { "", "patches/", "translations/" };
+        char exeDir[4096];
+        int hasExe = GetExeDir(exeDir, sizeof(exeDir));
+        char cand[4608];
+        for (size_t s = 0; s < sizeof(kSubdirs) / sizeof(kSubdirs[0]); ++s) {
+            if (hasExe && snprintf(cand, sizeof(cand), "%s/%s%s", exeDir, kSubdirs[s], req) < (int)sizeof(cand) &&
+                FileExistsReadable(cand)) {
+                snprintf(outPath, outCap, "%s", cand);
+                return 1;
+            }
+            if (kSubdirs[s][0] && snprintf(cand, sizeof(cand), "%s%s", kSubdirs[s], req) < (int)sizeof(cand) &&
+                FileExistsReadable(cand)) {
+                snprintf(outPath, outCap, "%s", cand);
+                return 1;
+            }
+        }
+        fprintf(stderr, "[ROM] WARNING: configured patch '%s' not found; loading ROM unpatched.\n", req);
+        return 0;
+    }
+
+    if (!romPath || !romPath[0])
+        return 0;
+    /* Sidecar auto-discovery: strip .gba/.zip and probe known patch extensions. */
+    size_t len = strlen(romPath);
+    const char* baseEnd = romPath + len;
+    if (len > 4 && (strcmp(romPath + len - 4, ".gba") == 0 || strcmp(romPath + len - 4, ".GBA") == 0 ||
+                    strcmp(romPath + len - 4, ".zip") == 0 || strcmp(romPath + len - 4, ".ZIP") == 0)) {
+        baseEnd = romPath + len - 4;
+    }
+    size_t baseLen = (size_t)(baseEnd - romPath);
+    char cand[4608];
+    for (size_t i = 0; i < sizeof(kExts) / sizeof(kExts[0]); ++i) {
+        size_t extLen = strlen(kExts[i]);
+        if (baseLen + extLen + 1u > sizeof(cand))
+            continue;
+        memcpy(cand, romPath, baseLen);
+        memcpy(cand + baseLen, kExts[i], extLen + 1u);
+        if (FileExistsReadable(cand)) {
+            snprintf(outPath, outCap, "%s", cand);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void MaybeApplySoftPatch(const char* romPath) {
+    char patchPath[4096];
+    sActivePatchPath[0] = '\0';
+    sSoftPatchApplied = false;
+    if (!ResolveSoftPatchPath(romPath, patchPath, sizeof(patchPath)))
+        return;
+
+    FILE* pf = fopen(patchPath, "rb");
+    if (!pf)
+        return;
+    fseek(pf, 0, SEEK_END);
+    long psizeLong = ftell(pf);
+    fseek(pf, 0, SEEK_SET);
+    if (psizeLong <= 0 || (unsigned long)psizeLong > 16u * 1024u * 1024u) {
+        fclose(pf);
+        char msg[4608];
+        snprintf(msg, sizeof(msg), "Patch file '%s' has an invalid size (%ld bytes, max 16 MiB).", patchPath,
+                 psizeLong);
+        Port_FatalRomError("Minish Cap PC Port - ROM patch failed", msg);
+    }
+    size_t patchLen = (size_t)psizeLong;
+    u8* patchData = (u8*)malloc(patchLen);
+    if (!patchData) {
+        fclose(pf);
+        Port_Rom_SetRecoverable(0);
+        Port_FatalRomError("Minish Cap PC Port - ROM patch failed", "Out of memory reading patch file.");
+    }
+    size_t got = fread(patchData, 1, patchLen, pf);
+    fclose(pf);
+    if (got != patchLen) {
+        free(patchData);
+        char msg[4608];
+        snprintf(msg, sizeof(msg), "Could not read patch file '%s'.", patchPath);
+        Port_FatalRomError("Minish Cap PC Port - ROM patch failed", msg);
+    }
+
+    PortRomPatchFormat fmt = Port_RomPatch_DetectFormat(patchData, patchLen);
+    uint8_t* patchedBuf = NULL;
+    size_t patchedLen = 0;
+    size_t armChanged = 0;
+    char errBuf[512];
+    errBuf[0] = '\0';
+    bool ok = Port_RomPatch_Apply(gRomData, (size_t)gRomSize, patchData, patchLen, ROM_MAX_SIZE, &patchedBuf,
+                                  &patchedLen, &armChanged, errBuf, sizeof(errBuf));
+    free(patchData);
+    if (!ok) {
+        char msg[5120];
+        snprintf(msg, sizeof(msg), "Failed to apply %s patch '%s':\n\n%s", Port_RomPatch_FormatName(fmt), patchPath,
+                 errBuf[0] ? errBuf : "unknown error");
+        Port_FatalRomError("Minish Cap PC Port - ROM patch failed", msg);
+    }
+
+    free(gRomData);
+    gRomData = patchedBuf;
+    gRomSize = (u32)patchedLen;
+    sSoftPatchApplied = true;
+    snprintf(sActivePatchPath, sizeof(sActivePatchPath), "%s", patchPath);
+    fprintf(stderr, "[ROM] Applied %s soft-patch '%s' (%zu bytes).\n", Port_RomPatch_FormatName(fmt), patchPath,
+            patchedLen);
+    if (armChanged > 0) {
+        fprintf(stderr,
+                "[ROM] WARNING: patch modified %zu byte(s) in GBA ARM code (0x000200..0x0B0000); "
+                "Project Picori runs decompiled C and does not execute patched ARM hooks.\n",
+                armChanged);
+    }
+}
+#endif
+
 void Port_LoadRom(const char* path) {
     sLoadedRomPath[0] = '\0';
 #ifndef TMC_N64
@@ -1484,6 +1633,7 @@ void Port_LoadRom(const char* path) {
         Port_FatalRomError("Minish Cap PC Port - ROM load failed", "No ROM data available after loading.\n\n"
                                                                    "The ROM file may be empty or unreadable.");
     }
+    MaybeApplySoftPatch(sLoadedRomPath);
 #else
     /* #N64: gRomData/gRomSize already point at the embedded cart ROM (set by
      * n64_main before calling Port_LoadRom). Skip all host file I/O. */
@@ -1518,7 +1668,7 @@ void Port_LoadRom(const char* path) {
                                           : "USA",
             R->gameCode);
 #ifndef TMC_N64
-    sRomIsPatched = !Port_RomPicker_IsKnownRetailSha1(gRomData, gRomSize);
+    sRomIsPatched = sSoftPatchApplied || !Port_RomPicker_IsKnownRetailSha1(gRomData, gRomSize);
     if (sRomIsPatched) {
         fprintf(stderr,
                 "[ROM] Patched/translated ROM detected (%u bytes) — reading text, fonts, and graphics directly from ROM.\n",
@@ -1705,6 +1855,16 @@ void Port_LoadRom(const char* path) {
         gTranslations[0] = Port_UnpackRomDataPtr(&gRomData[R->translations], 0);
     } else if (REGION_IS_USA) {
         gTranslations[1] = Port_UnpackRomDataPtr(&gRomData[R->translations], 1);
+        /* Patched USA multi-language ROMs populate FR/DE/ES/IT slots (2..5)
+         * with distinct pointers instead of aliasing English slot 1. */
+        if (sRomIsPatched) {
+            for (int i = LANGUAGE_FR; i < NUM_LANGUAGES; i++) {
+                u32* slotPtr = Port_UnpackRomDataPtr(&gRomData[R->translations], (u32)i);
+                if (slotPtr != NULL && slotPtr != gTranslations[1]) {
+                    gTranslations[i] = slotPtr;
+                }
+            }
+        }
     } else if (REGION_IS_EU) {
         for (int i = 1; i <= EU_LANGUAGE_LAST_SLOT; i++) { /* slot 6 = Italian */
             gTranslations[i] = Port_UnpackRomDataPtr(&gRomData[R->translations], i);
@@ -1964,8 +2124,11 @@ void Port_ApplyLanguage(void) {
     if (lang < 0) {
         sLastAppliedPref = lang;
         const int current = gSaveHeader->language;
+        const bool validForRegion = (REGION_IS_USA && sRomIsPatched)
+                                        ? (current >= LANGUAGE_EN && current < NUM_LANGUAGES)
+                                        : (bool)RegionSaveLanguageValid((u32)current);
         if (current >= 0 && current < (int)RegionLanguageSlotCount() && gTranslations[current] != NULL &&
-            RegionSaveLanguageValid((u32)current)) {
+            validForRegion) {
             return;
         }
         lang = RegionDefaultLanguage();

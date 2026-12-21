@@ -64,6 +64,7 @@ void Port_LoadRom(const char* path);
 const char* Port_FindBaseRomPath(void);
 const char* Port_GetLoadedRomPath(void);
 bool Port_Rom_IsPatched(void);
+const char* Port_Rom_GetActivePatchPath(void);
 
 /* Surface a fatal ROM error as a stderr line + SDL message box, then exit.
  * Safe before SDL_CreateWindow (NULL parent). Reused by the region

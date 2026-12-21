@@ -48,9 +48,10 @@ int main(void) {
     assert(r != NULL && strcmp(r, "USA (Patched)") == 0);
     assert(!Port_RomPicker_IsKnownRetailSha1(rom16, 0x01000000u));
 
-    /* Bad header checksum */
+    /* Stale 0xBD header complement checksum warns instead of rejecting older hacks */
     rom16[0xBD] ^= 0xFF;
-    assert(Port_RomPicker_ValidateRomBuffer(rom16, 0x01000000u) == NULL);
+    r = Port_RomPicker_ValidateRomBuffer(rom16, 0x01000000u);
+    assert(r != NULL && strcmp(r, "USA (Patched)") == 0);
     rom16[0xBD] ^= 0xFF;
 
     /* Bad game code */

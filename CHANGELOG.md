@@ -31,7 +31,7 @@
 - **Latest Sword dynamic soft-slot (#226):** Add `Sword (Latest)` (and `Four Sword`) to extra equip slots, automatically resolving to your strongest owned sword.
 - **Nintendo/Switch controller menu layout (#223):** Auto-detect Nintendo/Switch controllers (or override manually in F8 → Controls) to swap Confirm/Back face buttons in ImGui menus.
 - **RecompLauncher manifest (#248):** Ship a schema-validated `recomplauncher.json` in desktop release archives and staged builds.
-- **Patched & fan-translated ROM support (#250):** Accept valid 16–32 MiB patched/fan-translated Minish Cap ROMs (including Russian/Zelda64rus), expand ROM paging to 32 MiB, bypass vanilla USA asset overrides for patched ROMs, and include a content hash in asset cache fingerprints.
+- **Patched & fan-translated ROM support (#250):** Accept valid 16–32 MiB patched/fan-translated Minish Cap ROMs (including Russian/Zelda64rus), expand ROM paging to 32 MiB, add pure-C in-memory soft-patching for `.ips`/IPS32, `.bps`, `.ups`, and uncompressed VCDIFF/`.xdelta`/`.delta` (with `patches/` folder auto-discovery, Prelaunch/F8 picker, and `--patch=` / `TMC_ROM_PATCH`), unlock extra language slots on USA Multi-Language ROMs, warn instead of rejecting stale `0xBD` header checksums, bypass all `assets/usa/` runtime overrides for patched ROMs, and include a content hash in asset cache fingerprints. See [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md).
 
 ## v0.9.6 (2026-10-20)
 

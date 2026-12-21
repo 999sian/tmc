@@ -9,6 +9,7 @@ u32 gRomSize = 0;
 RomRegion gRomRegion = ROM_REGION_USA;
 int gActiveRegion = TMC_REGION_USA;
 bool Port_DebugVerbose = false;
+bool Port_Rom_IsPatched(void) { return false; }
 MapLayer gMapTop, gMapBottom;
 u16 gMapDataTopSpecial[0x4000], gMapDataBottomSpecial[0x4000];
 void Port_LogRomAccess(u32, const char*) {}

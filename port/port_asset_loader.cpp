@@ -1429,8 +1429,10 @@ GfxLoadDecision EvaluateGfxControl(u8 unknown) {
  * than pulling all of main.h into this translation unit. */
 extern "C" u16 gPaletteBuffer[];
 
+extern "C" bool Port_Rom_IsPatched(void);
+
 extern "C" bool32 Port_LoadPaletteGroupFromAssets(u32 group) {
-    if (gRomRegion != ROM_REGION_USA) {
+    if (gRomRegion != ROM_REGION_USA || Port_Rom_IsPatched()) {
         return FALSE;
     }
     if (!EnsureAssetGroupCache()) {
@@ -1487,7 +1489,7 @@ extern "C" bool32 Port_LoadPaletteGroupFromAssets(u32 group) {
 extern "C" bool32 Port_LoadGfxGroupFromAssets(u32 group) {
     /* Extracted asset caches use the build-time baseline. A universal build is
      * USA-based, so non-USA ROMs must retain their runtime-resolved ROM tables. */
-    if (gRomRegion != ROM_REGION_USA) {
+    if (gRomRegion != ROM_REGION_USA || Port_Rom_IsPatched()) {
         return FALSE;
     }
     if (!EnsureAssetGroupCache()) {
@@ -1557,7 +1559,7 @@ extern "C" bool32 Port_LoadGfxGroupFromAssets(u32 group) {
 }
 
 extern "C" bool32 Port_LoadAreaTablesFromAssets(void) {
-    if (gRomRegion != ROM_REGION_USA)
+    if (gRomRegion != ROM_REGION_USA || Port_Rom_IsPatched())
         return FALSE;
     if (!EnsureAssetGroupCache() || !gAssetGroupCache.hasAreaData) {
         return FALSE;
@@ -1589,7 +1591,7 @@ extern "C" bool32 Port_LoadSpritePtrsFromAssets(void) {
      * port_rom.c already skips its own non-USA override call, but the asset
      * bootstrap (port_asset_bootstrap.cpp) calls this ungated — gate it here too so
      * each region keeps its ROM-resolved gSpritePtrs regardless of caller. */
-    if (gRomRegion != ROM_REGION_USA) {
+    if (gRomRegion != ROM_REGION_USA || Port_Rom_IsPatched()) {
         return FALSE;
     }
     if (!EnsureAssetGroupCache() || !gAssetGroupCache.hasSpritePtrData || gAssetGroupCache.spritePtrs.empty()) {
@@ -1765,7 +1767,7 @@ extern "C" bool32 Port_LoadSpritePtrsFromAssets(void) {
 }
 
 extern "C" bool32 Port_LoadTextsFromAssets(void) {
-    if (gRomRegion != ROM_REGION_USA)
+    if (gRomRegion != ROM_REGION_USA || Port_Rom_IsPatched())
         return FALSE;
     if (!EnsureAssetGroupCache() || !gAssetGroupCache.hasTextData) {
         return FALSE;
@@ -1818,7 +1820,7 @@ extern "C" bool32 Port_AreSpritePtrsLoadedFromAssets(void) {
 }
 
 extern "C" bool32 Port_RefreshAreaDataFromAssets(u32 area) {
-    if (gRomRegion != ROM_REGION_USA)
+    if (gRomRegion != ROM_REGION_USA || Port_Rom_IsPatched())
         return FALSE;
     if (!EnsureAssetGroupCache() || !gAssetGroupCache.hasAreaData || area >= kAreaCount) {
         return FALSE;
@@ -1935,7 +1937,7 @@ extern "C" const u8* Port_GetSpriteAnimationData(u16 spriteIndex, u32 animIndex)
      * region-correct ROM-resolved gSpritePtrs (the "asset override skipped for JP"
      * gate), so resolve JP animations straight from the ROM below, consistent with
      * that decision, instead of the asset cache. */
-    if (gRomRegion == ROM_REGION_USA && EnsureAssetGroupCache()) {
+    if (gRomRegion == ROM_REGION_USA && !Port_Rom_IsPatched() && EnsureAssetGroupCache()) {
         if (!gAssetGroupCache.spritePtrsLoaded) {
             Port_LoadSpritePtrsFromAssets();
         }

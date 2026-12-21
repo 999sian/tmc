@@ -40,10 +40,22 @@ extern "C" int Port_GlslpRuntime_IsActive(void);
 #include "port_debug_query.h"
 #include "port_debug_actions.h"
 #include "port_runtime_config.h" /* PortInput enum (PORT_INPUT_*) */
+#include "port_exe_path.hpp"
+extern "C" {
+#include "port_config.h"
+bool Port_Rom_IsPatched(void);
+const char* Port_Rom_GetActivePatchPath(void);
+}
+#include "port_rom_patch.h"
+#include "port_rom_picker.h"
 #include "item_ids.h"            /* ITEM_* / BOTTLE_CHARM_* enum ids (C++-safe split header) */
+#include <algorithm>
 #include <cmath>
 #include <cstring>               /* strcmp — group-header breaks in the item toggle list */
 #include <cstdio>                /* snprintf — dungeon selector labels */
+#include <filesystem>
+#include <string>
+#include <vector>
 
 extern "C" u32* gTranslations[];
 extern "C" void Port_ApplyLanguage(void);
@@ -575,8 +587,14 @@ static bool DrawRegionLanguageControls(bool prelaunch) {
             std::strcpy(label, langNames[i]);
 
             if (!prelaunch && i > 0) {
-                const int langVal = i - 1;
-                if (gTranslations[langVal] == nullptr) {
+                const int langVal = i - 1; // 0=JP, 1=EN, 2=FR, 3=DE, 4=ES, 5=IT
+                int slot = langVal;
+                if (gRomRegion == ROM_REGION_EU) {
+                    slot = (langVal <= 1) ? 2 : (langVal < 6 ? langVal + 1 : -1);
+                } else if (gRomRegion == ROM_REGION_JP) {
+                    slot = 0;
+                }
+                if (slot < 0 || slot >= 7 || gTranslations[slot] == nullptr) {
                     isSupported = false;
                     std::strcat(label, " (not supported by loaded ROM)");
                 }
@@ -597,6 +615,102 @@ static bool DrawRegionLanguageControls(bool prelaunch) {
     }
     if (prelaunch) {
         ImGui::TextDisabled("Language is applied after the selected ROM loads.");
+    }
+
+    /* Translation / ROM soft-patch selector (lazy directory scan; never per-frame). */
+    static bool sPatchesScanned = false;
+    static std::vector<std::string> sDiscoveredPatches;
+    auto scanPatches = [&]() {
+        sDiscoveredPatches.clear();
+        std::vector<std::filesystem::path> roots;
+        if (auto exeDir = port::ExecutableDir()) {
+            roots.push_back(*exeDir / "patches");
+            roots.push_back(*exeDir / "translations");
+        }
+        std::error_code ec;
+        auto cwd = std::filesystem::current_path(ec);
+        if (!ec) {
+            roots.push_back(cwd / "patches");
+            roots.push_back(cwd / "translations");
+        }
+        for (const auto& dir : roots) {
+            if (!std::filesystem::is_directory(dir, ec))
+                continue;
+            for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+                if (!entry.is_regular_file(ec))
+                    continue;
+                const std::string name = entry.path().filename().string();
+                if (!Port_RomPatch_HasPatchExtension(name.c_str()))
+                    continue;
+                if (std::find(sDiscoveredPatches.begin(), sDiscoveredPatches.end(), name) == sDiscoveredPatches.end()) {
+                    sDiscoveredPatches.push_back(name);
+                }
+            }
+        }
+        std::sort(sDiscoveredPatches.begin(), sDiscoveredPatches.end());
+        sPatchesScanned = true;
+    };
+    if (!sPatchesScanned) {
+        scanPatches();
+    }
+
+    const std::string currentPatch = Port_Config_RomPatch() ? Port_Config_RomPatch() : "";
+    std::string patchPreview = "Auto (sidecar next to ROM)";
+    if (currentPatch == "none") {
+        patchPreview = "None (unpatched)";
+    } else if (!currentPatch.empty()) {
+        std::filesystem::path p(currentPatch);
+        patchPreview = p.filename().string();
+        if (patchPreview.empty())
+            patchPreview = currentPatch;
+    }
+
+    ImGui::SetNextItemWidth(270);
+    if (ImGui::BeginCombo("Translation / Patch", patchPreview.c_str())) {
+        if (ImGui::Selectable("Auto (sidecar next to ROM)", currentPatch.empty())) {
+            Port_Config_SetRomPatch("");
+        }
+        if (ImGui::Selectable("None (unpatched)", currentPatch == "none")) {
+            Port_Config_SetRomPatch("none");
+        }
+        for (const auto& name : sDiscoveredPatches) {
+            if (ImGui::Selectable(name.c_str(), currentPatch == name)) {
+                Port_Config_SetRomPatch(name.c_str());
+            }
+        }
+        if (!currentPatch.empty() && currentPatch != "none" &&
+            std::find(sDiscoveredPatches.begin(), sDiscoveredPatches.end(), currentPatch) == sDiscoveredPatches.end()) {
+            std::string customLabel = patchPreview + " (custom path)";
+            if (ImGui::Selectable(customLabel.c_str(), true)) {
+                Port_Config_SetRomPatch(currentPatch.c_str());
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Refresh##patch")) {
+        scanPatches();
+    }
+#ifndef __ANDROID__
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Browse...##patch")) {
+        char chosen[4096];
+        if (Port_RomPicker_PromptForPatch(chosen, sizeof(chosen)) == 0 && chosen[0]) {
+            Port_Config_SetRomPatch(chosen);
+            scanPatches();
+        }
+    }
+#endif
+    if (!prelaunch) {
+        const char* activePatch = Port_Rom_GetActivePatchPath();
+        if (activePatch && activePatch[0]) {
+            ImGui::TextDisabled("Active patch: %s (restart to change)",
+                                std::filesystem::path(activePatch).filename().string().c_str());
+        } else if (Port_Rom_IsPatched()) {
+            ImGui::TextDisabled("Loaded ROM is pre-patched (reading text/fonts directly from ROM).");
+        }
+    } else {
+        ImGui::TextDisabled("Drop .ips/.bps/.ups/.xdelta/.delta patches into patches/ (used when Play starts).");
     }
     return regionChanged;
 }
