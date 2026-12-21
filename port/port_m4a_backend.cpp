@@ -1109,6 +1109,8 @@ void Port_M4A_Backend_Render(float* outSamples, uint32_t frameCount, bool mute) 
                     for (int ch = 0; ch < 2; ++ch) {
                         const float x = src[f * 2 + ch] + sState.declick[ch];
                         sState.declick[ch] *= decay;
+                        if (std::fabs(sState.declick[ch]) < 1e-6f)
+                            sState.declick[ch] = 0.0f;
                         sState.lastOut[ch] = x;
                         outSamples[f * 2 + ch] = x * g;
                     }

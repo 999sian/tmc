@@ -76,6 +76,8 @@ u64 DivAndModCombined(s32 num, s32 denom) {
     return ((u64)(u32)remainder << 32) | (u32)quotient;
 }
 
+static bool sOverlayClosedWhilePaused = false;
+
 static void Port_UpdateInput(void) {
     Port_ApplyLanguage();
     u16 keyinput = 0x03FF;
@@ -131,12 +133,15 @@ static void Port_UpdateInput(void) {
         const bool overlayOpen = Port_DebugMenu_IsOpen() || Port_SoftSlots_ConfigIsOpen() ||
                                   Port_InGameSettingsModalIsOpen() || Port_RandoFileMenu_IsOpen() ||
                                   Port_LevelEditor_IsOpen();
-        if (sWasOverlayOpen && !overlayOpen) {
+        if ((sWasOverlayOpen && !overlayOpen) || (sOverlayClosedWhilePaused && !overlayOpen)) {
             /* Port_Config_InputPressed() polls hardware state, not edges, so
              * whatever button just closed the overlay (A, Select+Start, ...)
              * is still "pressed" this instant and would otherwise leak
              * straight into the game. Keep masking until it's released. */
             sDebounceRelease = true;
+            sOverlayClosedWhilePaused = false;
+        } else if (overlayOpen) {
+            sOverlayClosedWhilePaused = false;
         }
         sWasOverlayOpen = overlayOpen;
         if (sDebounceRelease && !overlayOpen) {
@@ -783,6 +788,7 @@ void VBlankIntrWait(void) {
          * elapsing behind a frozen game — audible as a desync once resumed.
          * Paused/resumed once per freeze, not per loop iteration. */
         bool pausedAudio = false;
+        bool wasMenuOpenInPause = Port_DebugMenu_IsOpen();
         while ((Port_Practice_IsPaused() && !Port_Practice_ConsumeStep()) ||
                (Port_Config_GetPauseOnMenuOpen() && Port_DebugMenu_IsOpen())) {
             if (!pausedAudio) {
@@ -795,11 +801,19 @@ void VBlankIntrWait(void) {
              * the second paused present onward. */
             Port_PresentOnce(true);
             Port_PumpEvents();
+            const bool menuOpenNow = Port_DebugMenu_IsOpen();
+            if (wasMenuOpenInPause && !menuOpenNow) {
+                sOverlayClosedWhilePaused = true;
+            }
+            wasMenuOpenInPause = menuOpenNow;
             if (Port_ImGui_QuitConfirmed())
                 gQuitRequested = true;
             if (gQuitRequested)
                 exit(0);
             SDL_Delay(4); /* ~4ms: responsive UI without a busy spin */
+        }
+        if (wasMenuOpenInPause && !Port_DebugMenu_IsOpen()) {
+            sOverlayClosedWhilePaused = true;
         }
         if (pausedAudio) {
             Port_Audio_ResumeDevice();

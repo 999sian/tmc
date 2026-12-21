@@ -137,7 +137,7 @@ int Port_MacBundle_Init(void) {
         rename(LOG_NAME, LOG_NAME ".1");
         if (freopen(LOG_NAME, "w", stderr)) {
             setvbuf(stderr, NULL, _IOLBF, 0);
-            dup2(STDERR_FILENO, STDOUT_FILENO);
+            dup2(fileno(stderr), STDOUT_FILENO);
             setvbuf(stdout, NULL, _IOLBF, 0);
         }
     }

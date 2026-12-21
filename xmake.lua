@@ -209,7 +209,7 @@ elseif is_plat("android") then
     add_requires("zlib",   {system = false})
 else
     add_requires("libpng", {system = true, optional = true})
-    add_requires("zlib",   {system = true, optional = true})
+    add_requires("zlib",   {system = true})
 end
 
 -- libcurl backs the RetroAchievements HTTPS worker (port_ra_net.c).
