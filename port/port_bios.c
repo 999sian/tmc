@@ -281,6 +281,12 @@ static void Port_PumpEvents(void) {
             Port_ImGui_RequestQuitModal();
             continue;
         }
+        if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND || e.type == SDL_EVENT_DID_ENTER_BACKGROUND ||
+            e.type == SDL_EVENT_TERMINATING) {
+            extern void Port_Save_Flush(void);
+            Port_Save_Flush();
+            continue;
+        }
         if (Port_RandoFileMenu_IsOpen()) {
             /* The ImGui modal owns the randomizer-setup input (the event was
              * already forwarded to ImGui above). The manually-opened sidebar

@@ -407,6 +407,9 @@ int main(int argc, char* argv[]) {
      * SDL_Init(0) is cheap and safe before the real subsystem init later. */
     if (SDL_Init(0)) {
         const char* ext = SDL_GetAndroidExternalStoragePath();
+        if (ext) {
+            SDL_CreateDirectory(ext);
+        }
         if (ext && (SDL_GetAndroidExternalStorageState() & SDL_ANDROID_EXTERNAL_STORAGE_WRITE) && chdir(ext) == 0) {
             fprintf(stderr, "[android] data dir (external): %s\n", ext);
         } else {
