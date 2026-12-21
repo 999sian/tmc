@@ -103,8 +103,6 @@ before redistributing binaries.
 | Component | Path | Upstream | License |
 |-----------|------|----------|---------|
 | VirtuaAPU | `libs/VirtuaAPU` | https://github.com/MatheoVignaud/VirtuaAPU | none published |
-| tmc-Modern-Launcher | `libs/tmc-Modern-Launcher` | https://github.com/MatheoVignaud/tmc-Modern-Launcher | none published |
-| tmc-Android-Experimental | `libs/tmc-Android-Experimental` | https://github.com/MatheoVignaud/tmc-Android-Experimental | none published |
 
 ## Upstream decompilation & game IP
 

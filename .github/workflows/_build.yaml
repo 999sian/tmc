@@ -19,8 +19,6 @@ on:
     secrets:
       ASSETS_TOKEN:
         required: false
-      PRIVATE_SUBMODULES_TOKEN:
-        required: false
       TMC_DISCORD_APP_ID:
         required: false
       ANDROID_KEYSTORE_B64:
@@ -126,42 +124,16 @@ jobs:
           persist-credentials: false
       - name: Checkout submodules
         shell: bash
-        env:
-          SUBMODULES_TOKEN: ${{ secrets.PRIVATE_SUBMODULES_TOKEN }}
         run: |
-          if [ -n "$SUBMODULES_TOKEN" ]; then
-            # Authenticated path — rewrites github.com URLs to use the
-            # PAT so private submodules work alongside public ones.
-            url_cfg="url.https://x-access-token:${SUBMODULES_TOKEN}@github.com/.insteadOf"
-            git -c "$url_cfg=https://github.com/" -c "$url_cfg=https://github.com" \
-                -c "$url_cfg=git@github.com:" -c "$url_cfg=ssh://git@github.com/" \
-                submodule sync --recursive
-            git -c "$url_cfg=https://github.com/" -c "$url_cfg=https://github.com" \
-                -c "$url_cfg=git@github.com:" -c "$url_cfg=ssh://git@github.com/" \
-                submodule update --init --recursive --depth 1 || true
-          else
-            # No token (forks): try a plain init so any public submodule
-            # still gets fetched. Each submodule is initialised
-            # individually so one private/missing entry doesn't take
-            # down the rest. The critical submodule (VirtuaAPU) is checked
-            # explicitly after the loop and the step fails only if it is
-            # missing. (The software PPU is now vendored in-tree at port/ppu.)
-            git submodule sync --recursive || true
-            git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | \
-              awk '{print $2}' | while read -r p; do
-                echo "::group::submodule $p"
-                git submodule update --init --recursive --depth 1 -- "$p" || \
-                  echo "::warning::failed to fetch submodule $p — continuing"
-                echo "::endgroup::"
-              done
-            if [ ! -d libs/VirtuaAPU/src ]; then
-              echo "::error::libs/VirtuaAPU is empty after submodule init — build cannot proceed."
-              exit 1
-            fi
-            if [ ! -d port/ppu/src ]; then
-              echo "::error::port/ppu/src missing — the in-tree software PPU is absent."
-              exit 1
-            fi
+          git submodule sync --recursive || true
+          git submodule update --init --recursive --depth 1 -- libs/VirtuaAPU
+          if [ ! -d libs/VirtuaAPU/src ]; then
+            echo "::error::libs/VirtuaAPU is empty after submodule init — build cannot proceed."
+            exit 1
+          fi
+          if [ ! -d port/ppu/src ]; then
+            echo "::error::port/ppu/src missing — the in-tree software PPU is absent."
+            exit 1
           fi
 
       - name: Install Linux dependencies
@@ -802,30 +774,9 @@ jobs:
 
       - name: Checkout submodules
         shell: bash
-        env:
-          SUBMODULES_TOKEN: ${{ secrets.PRIVATE_SUBMODULES_TOKEN }}
         run: |
-          # Same fallback pattern as the desktop job: authenticated when the
-          # token exists, per-submodule best-effort otherwise, with the
-          # critical VirtuaAPU (audio core) checked explicitly.
-          if [ -n "$SUBMODULES_TOKEN" ]; then
-            url_cfg="url.https://x-access-token:${SUBMODULES_TOKEN}@github.com/.insteadOf"
-            git -c "$url_cfg=https://github.com/" -c "$url_cfg=https://github.com" \
-                -c "$url_cfg=git@github.com:" -c "$url_cfg=ssh://git@github.com/" \
-                submodule sync --recursive
-            git -c "$url_cfg=https://github.com/" -c "$url_cfg=https://github.com" \
-                -c "$url_cfg=git@github.com:" -c "$url_cfg=ssh://git@github.com/" \
-                submodule update --init --recursive --depth 1 || true
-          else
-            git submodule sync --recursive || true
-            git config -f .gitmodules --get-regexp '^submodule\..*\.path$' | \
-              awk '{print $2}' | while read -r p; do
-                echo "::group::submodule $p"
-                git submodule update --init --recursive --depth 1 -- "$p" || \
-                  echo "::warning::failed to fetch submodule $p — continuing"
-                echo "::endgroup::"
-              done
-          fi
+          git submodule sync --recursive || true
+          git submodule update --init --recursive --depth 1 -- libs/VirtuaAPU
           if [ ! -d libs/VirtuaAPU/src ]; then
             echo "::error::libs/VirtuaAPU is empty after submodule init — build cannot proceed."
             exit 1
