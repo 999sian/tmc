@@ -672,6 +672,7 @@ static void DrawPortSettingsMenu(void);
 extern bool Port_RandoFileMenu_ShouldOpenForNewFile(void);
 extern void Port_RandoFileMenu_Open(int save_slot);
 extern bool Port_RandoFileMenu_IsOpen(void);
+extern void Port_RandoFileMenu_DrainPendingAction(void);
 #endif
 
 void sub_08051358(void);
@@ -866,6 +867,9 @@ void Port_FileSelectRando_CancelSlot(int slot) {
 #endif
 
 void FileSelectTask(void) {
+#ifdef PC_PORT
+    Port_RandoFileMenu_DrainPendingAction();
+#endif
     FlushSprites();
     sTaskHandlers[gMain.state]();
     if (gUI.lastState != gUI.state) {

@@ -62,6 +62,11 @@ int* Port_RandoFileMenu_Accessibility(void); /* RandoAccessibility */
 /* Commit paths: generate + start the slot, or back out to file select. */
 void Port_RandoFileMenu_CommitAndStart(void);
 void Port_RandoFileMenu_Cancel(void);
+/* Deferred variants for ImGui callbacks so engine state changes happen on
+ * the engine tick (FileSelectTask) instead of mid-present. */
+void Port_RandoFileMenu_RequestCommit(void);
+void Port_RandoFileMenu_RequestCancel(void);
+void Port_RandoFileMenu_DrainPendingAction(void);
 
 /* Persistence (issue #155): settings + .logic overrides survive restarts
  * via config.json. Restore is called once at startup after

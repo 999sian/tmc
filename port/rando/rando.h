@@ -374,9 +374,9 @@ const uint8_t* Rando_GetRandomizedItemSubtypeTable(void);
 size_t Rando_GetLocationCount(void);
 const RandoLocationDef* Rando_GetLocationDef(RandoLocationId id);
 uint16_t Rando_ResolveLocationItem(RandoLocationId location, uint16_t vanilla_item);
-bool Rando_ActivateTable(uint64_t seed, RandomizerSettings settings, const uint16_t* table,
+bool Rando_ActivateTable(uint64_t seed, const RandomizerSettings* settings, const uint16_t* table,
                          const uint8_t* subtype_table, size_t count);
-bool Rando_ActivateLogicTable(uint64_t seed, RandomizerSettings settings, const uint16_t* table,
+bool Rando_ActivateLogicTable(uint64_t seed, const RandomizerSettings* settings, const uint16_t* table,
                               const uint8_t* subtype_table, size_t count, uint64_t fingerprint);
 
 bool Rando_VerifyCurrentSeed(void);

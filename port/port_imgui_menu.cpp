@@ -1160,7 +1160,7 @@ static void DrawRandoFileMenuModal(void) {
                 if (ImGui::InputText("Seed (empty = random)", Port_RandoFileMenu_SeedBuffer(),
                                      RANDO_FILE_MENU_SEED_MAX + 1, ImGuiInputTextFlags_EnterReturnsTrue)) {
                     Port_RandoFileMenu_SeedEdited();
-                    Port_RandoFileMenu_CommitAndStart();
+                    Port_RandoFileMenu_RequestCommit();
                 }
                 if (ImGui::IsItemEdited())
                     Port_RandoFileMenu_SeedEdited();
@@ -1240,11 +1240,11 @@ static void DrawRandoFileMenuModal(void) {
                      * waiting for input on a new file creation slot. */
                     const float actionW = (sidebarW - 32.0f) / 2.0f;
                     if (ImGui::Button("Generate & Start", ImVec2(actionW, 0))) {
-                        Port_RandoFileMenu_CommitAndStart();
+                        Port_RandoFileMenu_RequestCommit();
                     }
                     ImGui::SameLine();
                     if (ImGui::Button("Cancel", ImVec2(actionW, 0))) {
-                        Port_RandoFileMenu_Cancel();
+                        Port_RandoFileMenu_RequestCancel();
                     }
                     ImGui::TextDisabled("Enter starts   Esc / Gamepad B cancels");
                 } else {
@@ -1281,7 +1281,7 @@ static void DrawRandoFileMenuModal(void) {
 
             if (esc_pressed) {
                 if (forceOpen) {
-                    Port_RandoFileMenu_Cancel();
+                    Port_RandoFileMenu_RequestCancel();
                 } else {
                     Port_RandoFileMenu_SetSidebarOpen(false);
                     Rando_PlayCancelSfx();
@@ -1292,7 +1292,7 @@ static void DrawRandoFileMenuModal(void) {
         if (forceOpen) {
             if (Port_RandoFileMenu_IsOpen() && !popupOpen && !ImGui::IsAnyItemActive() && !ImGui::IsAnyItemFocused() &&
                 (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))) {
-                Port_RandoFileMenu_CommitAndStart();
+                Port_RandoFileMenu_RequestCommit();
             }
         } else {
             /* Close button for the sidebar when opened manually */

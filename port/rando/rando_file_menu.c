@@ -50,6 +50,12 @@ static int sEnabledCached = -1;
 static bool sRandoOptionEnabled = false;
 static bool sRandoOptionLoaded = false;
 static bool sShowSidebar = false;
+typedef enum RandoFileMenuPendingAction {
+    RANDO_MENU_PENDING_NONE = 0,
+    RANDO_MENU_PENDING_COMMIT,
+    RANDO_MENU_PENDING_CANCEL,
+} RandoFileMenuPendingAction;
+static RandoFileMenuPendingAction sPendingAction = RANDO_MENU_PENDING_NONE;
 static uint64_t sQuickSeedCounter = 0x853c49e6748fea9bull;
 static bool sQuickSeedSeeded = false;
 
@@ -242,6 +248,24 @@ void Port_RandoFileMenu_Cancel(void) {
     PersistMenuSettings();
     sMenu.open = false;
     Port_FileSelectRando_CancelSlot(sMenu.save_slot);
+}
+
+void Port_RandoFileMenu_RequestCommit(void) {
+    sPendingAction = RANDO_MENU_PENDING_COMMIT;
+}
+
+void Port_RandoFileMenu_RequestCancel(void) {
+    sPendingAction = RANDO_MENU_PENDING_CANCEL;
+}
+
+void Port_RandoFileMenu_DrainPendingAction(void) {
+    RandoFileMenuPendingAction action = sPendingAction;
+    sPendingAction = RANDO_MENU_PENDING_NONE;
+    if (action == RANDO_MENU_PENDING_COMMIT) {
+        Port_RandoFileMenu_CommitAndStart();
+    } else if (action == RANDO_MENU_PENDING_CANCEL) {
+        Port_RandoFileMenu_Cancel();
+    }
 }
 
 bool Port_RandoFileMenu_ShouldOpenForNewFile(void) {

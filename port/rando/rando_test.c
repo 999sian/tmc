@@ -86,7 +86,7 @@ static int TestRestoredOverridesDoNotLeak(void) {
     uint64_t restored_fingerprint = Rando_GetLogicFingerprint();
     memcpy(restored_items, Rando_GetRandomizedItemTable(), restored_count * sizeof(restored_items[0]));
     memcpy(restored_subtypes, Rando_GetRandomizedItemSubtypeTable(), restored_count);
-    if (!Rando_ActivateLogicTable(9, settings, restored_items, restored_subtypes, restored_count,
+    if (!Rando_ActivateLogicTable(9, &settings, restored_items, restored_subtypes, restored_count,
                                   restored_fingerprint) ||
         Rando_GenerateSeed(8, &settings, NULL) != RANDO_OK ||
         Rando_GetLocationCount() != count || Rando_GetLogicFingerprint() != clean_fingerprint ||
@@ -208,7 +208,7 @@ static int TestSpoiler(void) {
 
     memcpy(restored_items, Rando_GetRandomizedItemTable(), count * sizeof(restored_items[0]));
     memcpy(restored_subtypes, Rando_GetRandomizedItemSubtypeTable(), count);
-    if (!Rando_ActivateLogicTable(8, settings, restored_items, restored_subtypes, count, fingerprint) ||
+    if (!Rando_ActivateLogicTable(8, &settings, restored_items, restored_subtypes, count, fingerprint) ||
         Rando_GetSpoiler(NULL, 0) != required || Rando_GetSpoiler(restored, required) != required ||
         strcmp(generated, restored) != 0) {
         fprintf(stderr, "rando_test: saved-table spoiler differs from generated spoiler\n");
@@ -260,7 +260,7 @@ static int TestEntranceAssignments(void) {
     const uint64_t fingerprint = Rando_GetLogicFingerprint();
     memcpy(restored_items, Rando_GetRandomizedItemTable(), count * sizeof(restored_items[0]));
     memcpy(restored_subtypes, Rando_GetRandomizedItemSubtypeTable(), count);
-    if (!Rando_ActivateLogicTable(8, settings, restored_items, restored_subtypes, count, fingerprint))
+    if (!Rando_ActivateLogicTable(8, &settings, restored_items, restored_subtypes, count, fingerprint))
         return 0;
 
     const size_t original_size = Rando_GetSpoiler(NULL, 0);
@@ -300,7 +300,8 @@ static int TestLegacyTable(void) {
     uint8_t subtypes[RANDO_LOCATION_COUNT] = { 0 };
     for (unsigned i = 0; i < RANDO_LOCATION_COUNT; ++i)
         items[i] = Rando_GetLocationDef((RandoLocationId)i)->vanilla_item;
-    if (!Rando_ActivateTable(123, Rando_DefaultSettings(), items, subtypes, RANDO_LOCATION_COUNT) ||
+    RandomizerSettings defaults = Rando_DefaultSettings();
+    if (!Rando_ActivateTable(123, &defaults, items, subtypes, RANDO_LOCATION_COUNT) ||
         !Rando_IsActive() || Rando_IsLogicSeed() || Rando_GetLocationCount() != RANDO_LOCATION_COUNT)
         return 0;
     Rando_Reset();

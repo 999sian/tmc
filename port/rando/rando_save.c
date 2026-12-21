@@ -538,12 +538,12 @@ bool Port_RandoSave_LoadSlot(int slot) {
         }
         if (!RandoLogic_LoadDefaultFiles() || RandoLogic_SourceFingerprint() != rec->logic_fingerprint ||
             RandoLogic_GetLocationCountRaw() != rec->count ||
-            !Rando_ActivateLogicTable(rec->seed, settings, rec->logic_table, rec->logic_subtype_table,
+            !Rando_ActivateLogicTable(rec->seed, &settings, rec->logic_table, rec->logic_subtype_table,
                                       rec->count, rec->logic_fingerprint)) {
             fprintf(stderr, "[RANDO] sidecar slot %d logic changed or unavailable; seed not activated\n", slot);
             return false;
         }
-    } else if (!Rando_ActivateTable(rec->seed, settings, rec->table, rec->subtype_table, rec->count)) {
+    } else if (!Rando_ActivateTable(rec->seed, &settings, rec->table, rec->subtype_table, rec->count)) {
         return false;
     }
 

@@ -59,10 +59,11 @@ const RandoLocationDef* Rando_GetLocationDef(RandoLocationId id) {
     def.vanilla_item = (uint16_t)(500 + id);
     return &def;
 }
-bool Rando_ActivateTable(uint64_t seed, RandomizerSettings settings, const uint16_t* table,
+bool Rando_ActivateTable(uint64_t seed, const RandomizerSettings* settings, const uint16_t* table,
                          const uint8_t* subtype_table, size_t count) {
+    assert(settings != NULL);
     sSeed = seed;
-    sSettings = settings;
+    sSettings = *settings;
     sActive = true;
     sLogicSeed = false;
     sLocationCount = count;
@@ -96,11 +97,12 @@ uint64_t RandoLogic_SourceFingerprint(void) {
     return hash;
 }
 uint32_t RandoLogic_GetLocationCountRaw(void) { return sParserLocationCount; }
-bool Rando_ActivateLogicTable(uint64_t seed, RandomizerSettings settings, const uint16_t* table,
+bool Rando_ActivateLogicTable(uint64_t seed, const RandomizerSettings* settings, const uint16_t* table,
                               const uint8_t* subtypes, size_t count, uint64_t fingerprint) {
+    assert(settings != NULL);
     if (fingerprint != RandoLogic_SourceFingerprint() || count != sParserLocationCount) return false;
     sSeed = seed;
-    sSettings = settings;
+    sSettings = *settings;
     sActive = sLogicSeed = true;
     sLogicFingerprint = fingerprint;
     sLocationCount = count;
