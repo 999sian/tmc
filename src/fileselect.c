@@ -31,6 +31,7 @@
 #include "port_runtime_config.h"
 #include "port_tts.h"
 #endif
+#include <math.h>
 #include <stdio.h>
 
 // copy, erase, start
@@ -776,7 +777,7 @@ void SetFileSelectState(FileSelectState mode) {
         if (name) {
             PortTtsOptions opts = { 0 };
             opts.priority = PORT_TTS_PRIO_URGENT;
-            opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+            opts.rate = opts.pitch = opts.volume = NAN;
             opts.dedupe = true;
             Port_TTS_Speak(name, &opts);
         }
@@ -1475,7 +1476,7 @@ void sub_08050AFC(u32 idx) {
         }
         PortTtsOptions opts = { 0 };
         opts.priority = PORT_TTS_PRIO_URGENT;
-        opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+        opts.rate = opts.pitch = opts.volume = NAN;
         opts.dedupe = true;
         Port_TTS_Speak(buf, &opts);
     }

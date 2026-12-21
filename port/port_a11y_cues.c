@@ -333,7 +333,7 @@ void Port_A11y_ScanSurroundings(void) {
     /* URGENT + no dedupe so a fresh scan replaces an in-flight one and
      * repeated presses always speak. */
     opts.priority = PORT_TTS_PRIO_URGENT;
-    opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f; /* NaN -> use settings */
+    opts.rate = opts.pitch = opts.volume = NAN; /* NaN -> use settings */
     opts.voice = NULL;
     opts.language = NULL;
     opts.dedupe = false;
@@ -578,7 +578,7 @@ void Port_A11y_CycleNext(void) {
     Port_A11yAudio_Beep(pan, freq, 70, 0.30f, A11Y_WAVE_SINE);
 
     opts.priority = PORT_TTS_PRIO_URGENT;
-    opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+    opts.rate = opts.pitch = opts.volume = NAN;
     opts.voice = NULL;
     opts.language = NULL;
     opts.dedupe = false;
@@ -625,7 +625,7 @@ void Port_A11y_LookAround(void) {
     if (A11y_DebugEnabled()) { fprintf(stderr, "[a11y] look: %s\n", buf); fflush(stderr); }
 
     opts.priority = PORT_TTS_PRIO_URGENT;
-    opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+    opts.rate = opts.pitch = opts.volume = NAN;
     opts.voice = NULL;
     opts.language = NULL;
     opts.dedupe = false;

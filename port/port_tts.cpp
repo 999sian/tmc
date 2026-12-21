@@ -20,6 +20,7 @@
 
 #include "port_tts.h"
 #include "port_runtime_config.h"
+#include <cmath>
 
 #ifdef __ANDROID__
 /* No subprocess TTS backends exist on Android (spd-say/say/SAPI are desktop).
@@ -589,9 +590,9 @@ PortTtsOptions ResolveOptions(const PortTtsOptions* in) {
     PortTtsOptions o = {};
     o.priority = in ? in->priority : PORT_TTS_PRIO_NORMAL;
     auto useOrDefault = [](float v, float def) { return (v != v /*NaN*/ || v < 0.0f || v > 1.0f) ? def : v; };
-    o.rate = useOrDefault(in ? in->rate : 0.0f / 0.0f, g_state.rate.load());
-    o.pitch = useOrDefault(in ? in->pitch : 0.0f / 0.0f, g_state.pitch.load());
-    o.volume = useOrDefault(in ? in->volume : 0.0f / 0.0f, g_state.volume.load());
+    o.rate = useOrDefault(in ? in->rate : NAN, g_state.rate.load());
+    o.pitch = useOrDefault(in ? in->pitch : NAN, g_state.pitch.load());
+    o.volume = useOrDefault(in ? in->volume : NAN, g_state.volume.load());
     std::lock_guard<std::mutex> lk(g_state.settings_mu);
     static thread_local std::string voiceCopy;
     static thread_local std::string langCopy;
@@ -710,7 +711,7 @@ extern "C" bool Port_TTS_IsSpeaking(void) {
 extern "C" void Port_TTS_OnFocusChanged(const char* label) {
     PortTtsOptions o = {};
     o.priority = PORT_TTS_PRIO_NORMAL;
-    o.rate = o.pitch = o.volume = 0.0f / 0.0f;
+    o.rate = o.pitch = o.volume = NAN;
     o.dedupe = true;
     Port_TTS_Speak(label, &o);
 }
@@ -718,7 +719,7 @@ extern "C" void Port_TTS_OnFocusChanged(const char* label) {
 extern "C" void Port_TTS_AnnounceMessage(const char* text) {
     PortTtsOptions o = {};
     o.priority = PORT_TTS_PRIO_NORMAL;
-    o.rate = o.pitch = o.volume = 0.0f / 0.0f;
+    o.rate = o.pitch = o.volume = NAN;
     o.dedupe = true;
     Port_TTS_Speak(text, &o);
 }
@@ -726,7 +727,7 @@ extern "C" void Port_TTS_AnnounceMessage(const char* text) {
 extern "C" void Port_TTS_AnnounceError(const char* text) {
     PortTtsOptions o = {};
     o.priority = PORT_TTS_PRIO_URGENT;
-    o.rate = o.pitch = o.volume = 0.0f / 0.0f;
+    o.rate = o.pitch = o.volume = NAN;
     o.dedupe = false;
     Port_TTS_Speak(text, &o);
 }

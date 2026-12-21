@@ -110,7 +110,7 @@ static void DrawRibbonAccessibilityTab(void) {
     ImGui::Separator();
     if (ImGui::Button("Test voice")) {
         PortTtsOptions o = {};
-        o.rate = o.pitch = o.volume = 0.0f / 0.0f;
+        o.rate = o.pitch = o.volume = NAN;
         o.dedupe = false;
         Port_TTS_Speak("This is the Project Picori text-to-speech test. "
                        "If you hear this, T T S is wired up.",

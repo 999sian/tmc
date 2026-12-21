@@ -35,7 +35,7 @@ option("multi_region")
 option_end()
 
 option("pc_avx2")
-    set_default(true)
+    set_default(false)
     set_showmenu(true)
     set_description("Enable AVX2 optimizations for tmc_pc when supported")
 option_end()
@@ -561,7 +561,7 @@ target("tmc_pc")
 
     local use_avx2 = get_config("pc_avx2")
     if use_avx2 == nil then
-        use_avx2 = true
+        use_avx2 = false
     end
     local target_arch = get_config("arch") or ""
     local arch_supports_avx2 = is_arch("x64", "x86_64", "amd64")
@@ -698,22 +698,6 @@ target("tmc_pc")
     add_includedirs("libs/VirtuaAPU/include")
     add_includedirs("libs/agbplay_core")
     add_includedirs("tools/src/assets_extractor") -- AssetExtractorApi linked in-process
-
-    -- tmc-Modern-Launcher is a private matheo repo; gate on submodule
-    -- presence so checkouts without access still build. Detect by
-    -- looking for the launcher's public header (the submodule pointer
-    -- exists in .gitmodules but the working tree is empty when the
-    -- clone fails).
-    if os.isfile("libs/tmc-Modern-Launcher/include/tmc_launcher.h") then
-        add_defines("launcher", "GUILITE_ON", "TMC_HAS_MODERN_LAUNCHER=1")
-        add_includedirs("libs/tmc-Modern-Launcher/include")
-        add_includedirs("libs/tmc-Modern-Launcher/3p")
-        add_rules("utils.bin2c", {extensions = {".png"}})
-        add_files("libs/tmc-Modern-Launcher/assets/github.png", {rule = "utils.bin2c", nozeroend = true})
-        add_files("libs/tmc-Modern-Launcher/src/launcher_github_icon.cpp")
-        add_files("libs/tmc-Modern-Launcher/src/tmc_launcher.cpp")
-        add_files("port/port_launcher_bootstrap.cpp")
-    end
 
     add_files("port/port_main.c")
     add_files("port/port_android_log.c") -- stderr->logcat bridge (no-op off Android)

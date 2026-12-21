@@ -8,6 +8,54 @@
 #include <math.h>
 #include <string.h>
 
+#ifdef _MSC_VER
+#include <intrin.h>
+#define __ATOMIC_RELAXED 0
+#define __ATOMIC_ACQUIRE 2
+#define __ATOMIC_RELEASE 3
+static inline long port_msvc_load_bool(const bool* p) {
+    return _InterlockedOr((volatile long*)p, 0);
+}
+static inline void port_msvc_store_bool(bool* p, bool v) {
+    _InterlockedExchange8((volatile char*)p, v ? 1 : 0);
+}
+static inline void port_msvc_store_int(int* p, int v) {
+    _InterlockedExchange((volatile long*)p, (long)v);
+}
+static inline int port_msvc_exchange_int(int* p, int v) {
+    return (int)_InterlockedExchange((volatile long*)p, (long)v);
+}
+static inline void port_msvc_store_float(float* p, float v) {
+    long bits;
+    memcpy(&bits, &v, sizeof(bits));
+    _InterlockedExchange((volatile long*)p, bits);
+}
+static inline void port_msvc_load_float(const float* p, float* out) {
+    long bits = _InterlockedOr((volatile long*)p, 0);
+    memcpy(out, &bits, sizeof(bits));
+}
+static inline unsigned char port_msvc_load_u8(const unsigned char* p) {
+    unsigned char v = *(const volatile unsigned char*)p;
+    _ReadWriteBarrier();
+    return v;
+}
+#define PORT_ATOMIC_LOAD_BOOL(p) port_msvc_load_bool(p)
+#define PORT_ATOMIC_STORE_BOOL(p, v) port_msvc_store_bool(p, v)
+#define PORT_ATOMIC_EXCHANGE_INT(p, v) port_msvc_exchange_int(p, v)
+#define PORT_ATOMIC_STORE_INT(p, v) port_msvc_store_int(p, v)
+#define PORT_ATOMIC_LOAD_FLOAT(p, out) port_msvc_load_float(p, out)
+#define PORT_ATOMIC_STORE_FLOAT(p, val) port_msvc_store_float(p, *(val))
+#define PORT_ATOMIC_LOAD_U8(p) port_msvc_load_u8(p)
+#else
+#define PORT_ATOMIC_LOAD_BOOL(p) __atomic_load_n(p, __ATOMIC_ACQUIRE)
+#define PORT_ATOMIC_STORE_BOOL(p, v) __atomic_store_n(p, v, __ATOMIC_RELEASE)
+#define PORT_ATOMIC_EXCHANGE_INT(p, v) __atomic_exchange_n(p, v, __ATOMIC_ACQUIRE)
+#define PORT_ATOMIC_STORE_INT(p, v) __atomic_store_n(p, v, __ATOMIC_RELEASE)
+#define PORT_ATOMIC_LOAD_FLOAT(p, out) __atomic_load(p, out, __ATOMIC_RELAXED)
+#define PORT_ATOMIC_STORE_FLOAT(p, val) __atomic_store(p, val, __ATOMIC_RELAXED)
+#define PORT_ATOMIC_LOAD_U8(p) __atomic_load_n(p, __ATOMIC_RELAXED)
+#endif
+
 enum {
     PORT_AUDIO_SAMPLE_RATE = 48000,
     PORT_AUDIO_CHANNELS = 2,
@@ -160,7 +208,7 @@ static void Port_Audio_PostProcess(const float* in, int16_t* out, int frames) {
        generic form) is used because __atomic_load_n rejects float. Clamp
        defensively to the slider's range in case of an out-of-band write. */
     float w;
-    __atomic_load(&sWidth, &w, __ATOMIC_RELAXED);
+    PORT_ATOMIC_LOAD_FLOAT(&sWidth, &w);
     if (w < 1.0f)
         w = 1.0f;
     if (w > 1.5f)
@@ -169,7 +217,7 @@ static void Port_Audio_PostProcess(const float* in, int16_t* out, int frames) {
     /* Apply any pending filter-history reset here, on the audio thread, before
        the read loop touches the statics — so the game-thread reset/toggle
        paths can request a clear without memset-ing concurrently with us. */
-    if (__atomic_exchange_n(&sFilterClearPending, 0, __ATOMIC_ACQUIRE)) {
+    if (PORT_ATOMIC_EXCHANGE_INT(&sFilterClearPending, 0)) {
         Port_Audio_ClearFilterState();
     }
 
@@ -257,14 +305,14 @@ static void Port_Audio_Feed(void* userdata, SDL_AudioStream* stream, int additio
         /* gMain.muteAudio is written on the main thread; read it with a relaxed
            atomic load here on the SDL audio thread to avoid a data race. It is a
            rarely-changing u8 flag, so relaxed ordering is sufficient. */
-        const bool muted = __atomic_load_n(&gMain.muteAudio, __ATOMIC_RELAXED) != 0;
+        const bool muted = PORT_ATOMIC_LOAD_U8(&gMain.muteAudio) != 0;
         const float masterVol = Port_Audio_GetMasterVolume();
         Port_M4A_Backend_Render(mix, (uint32_t)frames, muted);
         /* GBA-accurate mode hands the synth output straight to SDL — no
            HPF/widen/soft-clip coloring — for A/B comparison against
            hardware/mGBA. The synth-side knobs (NEAREST resampling) are set
            separately via the backend. */
-        if (!__atomic_load_n(&sGbaAccurate, __ATOMIC_ACQUIRE)) {
+        if (!PORT_ATOMIC_LOAD_BOOL(&sGbaAccurate)) {
             Port_Audio_PostProcess(mix, buffer, frames);
         } else {
             /* Hard clamp, then emulate 9-bit PWM DAC quantization of GBA
@@ -428,12 +476,12 @@ void Port_Audio_Reset(void) {
     /* Request a filter-history clear; the audio thread applies it at the top of
        its next PostProcess so we never memset these statics concurrently with
        the audio callback reading them (a benign one-buffer transient otherwise). */
-    __atomic_store_n(&sFilterClearPending, 1, __ATOMIC_RELEASE);
+    PORT_ATOMIC_STORE_INT(&sFilterClearPending, 1);
 }
 
 void Port_Audio_SetGbaAccurate(bool accurate) {
-    const bool prev = __atomic_load_n(&sGbaAccurate, __ATOMIC_RELAXED);
-    __atomic_store_n(&sGbaAccurate, accurate, __ATOMIC_RELEASE);
+    const bool prev = PORT_ATOMIC_LOAD_BOOL(&sGbaAccurate);
+    PORT_ATOMIC_STORE_BOOL(&sGbaAccurate, accurate);
 
     /* On the false→true edge, request a filter-history clear so a later return
        to the enhanced chain resumes from zero history (otherwise the first
@@ -443,13 +491,13 @@ void Port_Audio_SetGbaAccurate(bool accurate) {
        next PostProcess (the true→false re-engagement) — exactly when the
        cleared state is needed. */
     if (!prev && accurate) {
-        __atomic_store_n(&sFilterClearPending, 1, __ATOMIC_RELEASE);
+        PORT_ATOMIC_STORE_INT(&sFilterClearPending, 1);
     }
     Port_M4A_Backend_SetGbaAccurate(accurate);
 }
 
 bool Port_Audio_IsGbaAccurate(void) {
-    return __atomic_load_n(&sGbaAccurate, __ATOMIC_ACQUIRE);
+    return PORT_ATOMIC_LOAD_BOOL(&sGbaAccurate);
 }
 
 void Port_Audio_SetWidth(float width) {
@@ -457,12 +505,12 @@ void Port_Audio_SetWidth(float width) {
         width = 1.0f;
     if (width > 1.5f)
         width = 1.5f;
-    __atomic_store(&sWidth, &width, __ATOMIC_RELAXED);
+    PORT_ATOMIC_STORE_FLOAT(&sWidth, &width);
 }
 
 float Port_Audio_GetWidth(void) {
     float w;
-    __atomic_load(&sWidth, &w, __ATOMIC_RELAXED);
+    PORT_ATOMIC_LOAD_FLOAT(&sWidth, &w);
     return w;
 }
 

@@ -31,6 +31,7 @@
 #include "port_types.h"
 #include "port_update_check.h"
 #include "rando/rando_file_menu.h"
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -827,7 +828,7 @@ int main(int argc, char* argv[]) {
              * Port_TTS_Speak is a no-op when TTS is disabled in config. */
             PortTtsOptions opts = { 0 };
             opts.priority = PORT_TTS_PRIO_URGENT;
-            opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+            opts.rate = opts.pitch = opts.volume = NAN;
             opts.dedupe = false;
             if (romLoadFailed) {
                 Port_TTS_Speak("The ROM did not load. Press Enter or Space "
@@ -908,7 +909,7 @@ int main(int argc, char* argv[]) {
                     {
                         PortTtsOptions opts = { 0 };
                         opts.priority = PORT_TTS_PRIO_URGENT;
-                        opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+                        opts.rate = opts.pitch = opts.volume = NAN;
                         opts.dedupe = false;
                         if (romPath) {
                             Port_TTS_Speak("ROM loaded. Press Enter or "

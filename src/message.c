@@ -8,6 +8,7 @@
 #include "sound.h"
 #include "ui.h"
 #ifdef PC_PORT
+#include <math.h>
 #include <stdio.h>
 #include "main.h"
 #include "../port/port_tts.h"
@@ -131,7 +132,7 @@ static void PortTTSSpeakCurrentPage(void) {
 
     PortTtsOptions opts = { 0 };
     opts.priority = PORT_TTS_PRIO_URGENT; /* cut off prior page if still speaking */
-    opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+    opts.rate = opts.pitch = opts.volume = NAN;
     opts.dedupe = false;
     Port_TTS_Speak(buf, &opts);
 }
@@ -196,7 +197,7 @@ void Port_TTS_SpeakTextIndex(u32 textIndex) {
 
     PortTtsOptions opts = { 0 };
     opts.priority = PORT_TTS_PRIO_URGENT;
-    opts.rate = opts.pitch = opts.volume = 0.0f / 0.0f;
+    opts.rate = opts.pitch = opts.volume = NAN;
     opts.dedupe = true;
     Port_TTS_Speak(buf, &opts);
 }
