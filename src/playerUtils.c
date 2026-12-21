@@ -736,11 +736,27 @@ bool32 IsItemActiveByInput(ItemBehavior* this, PlayerInputState input) {
     /* If the player is firing this item via a soft-slot (X/Y/L2/R2),
      * report it as if it were B-equipped so charged-hold semantics
      * (Gust Jar, Bow) and held-state checks (Lantern) still work. */
-    if (Port_SoftSlots_IsBHeld() && Port_SoftSlots_GetEffectiveBItem(0xFF) == id) {
-        return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+    if (Port_SoftSlots_IsBHeld()) {
+        u32 eff = Port_SoftSlots_GetEffectiveBItem(0xFF);
+        if (eff == id || (id == ITEM_LANTERN_ON && eff == ITEM_LANTERN_OFF)) {
+            return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+        }
+        /* Do not let the soft-slot's synthesized INPUT_USE_ITEM2 trigger or
+         * extinguish whatever happens to be equipped on SLOT_B. */
+        if (stats->equipped[SLOT_A] == id) {
+            return (INPUT_USE_ITEM1 & input) ? TRUE : FALSE;
+        }
+        return FALSE;
     }
-    if (Port_RollAttackMacro_IsBHeld() && Port_RollAttackMacro_GetEffectiveBItem(0xFF) == id) {
-        return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+    if (Port_RollAttackMacro_IsBHeld()) {
+        u32 eff = Port_RollAttackMacro_GetEffectiveBItem(0xFF);
+        if (eff == id) {
+            return (INPUT_USE_ITEM2 & input) ? TRUE : FALSE;
+        }
+        if (stats->equipped[SLOT_A] == id) {
+            return (INPUT_USE_ITEM1 & input) ? TRUE : FALSE;
+        }
+        return FALSE;
     }
 #endif
     if (stats->equipped[SLOT_A] == id) {

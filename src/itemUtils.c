@@ -302,6 +302,18 @@ void ModArrows(s32 arrows) {
  * 1: B
  * 2: Not equipped
  */
+#ifdef PC_PORT
+EquipSlot IsItemEquippedReal(u32 itemId) {
+    if (itemId == gSave.stats.equipped[SLOT_A]) {
+        return EQUIP_SLOT_A;
+    }
+    if (itemId == gSave.stats.equipped[SLOT_B]) {
+        return EQUIP_SLOT_B;
+    }
+    return EQUIP_SLOT_NONE;
+}
+#endif
+
 EquipSlot IsItemEquipped(u32 itemId) {
     EquipSlot equipSlot;
 
@@ -309,8 +321,11 @@ EquipSlot IsItemEquipped(u32 itemId) {
     /* When a soft-slot (X/Y/L2/R2) is currently active and assigned this
      * item, report it as B-equipped so held-item code paths (lantern stay-
      * lit, magic boomerang return, gust-jar charge) behave normally. */
-    if (Port_SoftSlots_IsBHeld() && Port_SoftSlots_GetEffectiveBItem(0xFF) == itemId) {
-        return EQUIP_SLOT_B;
+    if (Port_SoftSlots_IsBHeld()) {
+        u32 eff = Port_SoftSlots_GetEffectiveBItem(0xFF);
+        if (eff == itemId || (itemId == ITEM_LANTERN_ON && eff == ITEM_LANTERN_OFF)) {
+            return EQUIP_SLOT_B;
+        }
     }
     if (Port_RollAttackMacro_IsBHeld() && Port_RollAttackMacro_GetEffectiveBItem(0xFF) == itemId) {
         return EQUIP_SLOT_B;

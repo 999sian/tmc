@@ -122,18 +122,60 @@ uint8_t Port_SoftSlots_GetEffectiveBItem(uint8_t saved) {
     return a ? a : saved;
 }
 
+static uint8_t NormalizeSoftSlotItem(uint8_t itemId) {
+    /* ITEM_LANTERN_ON (16) is a transient active state; store cold-start
+     * ITEM_LANTERN_OFF (15) so the slot stays valid after extinguishing. */
+    return itemId == 16 ? 15 : itemId;
+}
+
+static uint8_t ResolveLatestSword(void) {
+    static const uint8_t kSwordsDesc[] = { 6, 4, 3, 2, 1 };
+    for (size_t i = 0; i < sizeof(kSwordsDesc) / sizeof(kSwordsDesc[0]); i++) {
+        if (GetInventoryValue(kSwordsDesc[i]) == 1) {
+            return kSwordsDesc[i];
+        }
+    }
+    return 0;
+}
+
+static bool IsSoftSlotItemOwned(uint8_t itemId) {
+    if (itemId == PORT_SOFTSLOT_ITEM_LATEST_SWORD) {
+        return ResolveLatestSword() != 0;
+    }
+    if (itemId == 15 || itemId == 16) {
+        return GetInventoryValue(15) == 1 || GetInventoryValue(16) == 1;
+    }
+    return itemId >= 1 && itemId <= 31 && GetInventoryValue(itemId) == 1;
+}
+
 uint8_t Port_SoftSlots_GetAssignment(int slot) {
     if (slot < 0 || slot >= PORT_SOFTSLOT_COUNT) return 0;
     /* Saved preferences are shared across game slots/profiles. Validate at
      * dispatch time too, since a load can change inventory after input polling.
      * Only the item IDs accepted by CreateItemIfInputMatches are usable. */
     uint8_t item = sAssignments[slot];
+    if (item == PORT_SOFTSLOT_ITEM_LATEST_SWORD) {
+        return ResolveLatestSword();
+    }
+    if (item == 15 || item == 16) {
+        return IsSoftSlotItemOwned(15) ? 15 : 0;
+    }
     return item >= 1 && item <= 31 && GetInventoryValue(item) == 1 ? item : 0;
+}
+
+bool Port_SoftSlots_HasItem(uint8_t itemId) {
+    uint8_t target = NormalizeSoftSlotItem(itemId);
+    for (int i = 0; i < PORT_SOFTSLOT_COUNT; i++) {
+        if (Port_SoftSlots_GetAssignment(i) == target) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void Port_SoftSlots_SetAssignment(int slot, uint8_t itemId) {
     if (slot < 0 || slot >= PORT_SOFTSLOT_COUNT) return;
-    sAssignments[slot] = itemId;
+    sAssignments[slot] = NormalizeSoftSlotItem(itemId);
     Port_SoftSlots_Save();
 }
 
@@ -166,6 +208,10 @@ void Port_SoftSlots_Load(void) {
         memcmp(magic, SOFTSLOT_MAGIC, sizeof(magic)) == 0) {
         if (fread(sAssignments, 1, sizeof(sAssignments), f) != sizeof(sAssignments)) {
             memset(sAssignments, 0, sizeof(sAssignments));
+        } else {
+            for (int i = 0; i < PORT_SOFTSLOT_COUNT; i++) {
+                sAssignments[i] = NormalizeSoftSlotItem(sAssignments[i]);
+            }
         }
     }
     fclose(f);
@@ -182,10 +228,12 @@ void Port_SoftSlots_Load(void) {
  * implies ownership of the base one for our purposes. */
 static const struct { uint8_t id; const char* name; } kEquippable[] = {
     /* values mirror include/item.h enum positions 1..0x21 */
+    { PORT_SOFTSLOT_ITEM_LATEST_SWORD, "Sword (Latest)" },
     { 1,  "Sword (Smith)"   }, /* ITEM_SMITH_SWORD     */
     { 2,  "Sword (Green)"   }, /* ITEM_GREEN_SWORD     */
     { 3,  "Sword (Red)"     }, /* ITEM_RED_SWORD       */
     { 4,  "Sword (Blue)"    }, /* ITEM_BLUE_SWORD      */
+    { 6,  "Four Sword"      }, /* ITEM_FOURSWORD       */
     { 7,  "Bombs"           }, /* ITEM_BOMBS           */
     { 8,  "Remote Bombs"    }, /* ITEM_REMOTE_BOMBS    */
     { 9,  "Bow"             }, /* ITEM_BOW             */
@@ -250,7 +298,7 @@ void Port_SoftSlots_CycleAssignment(int slot, int direction) {
             idx = n - 1;
         }
         uint8_t cand = idx < 0 ? 0 : kEquippable[idx].id;
-        if (cand == 0 || GetInventoryValue(cand) == 1) {
+        if (cand == 0 || IsSoftSlotItemOwned(cand)) {
             Port_SoftSlots_SetAssignment(slot, cand);
             return;
         }

@@ -40,6 +40,10 @@ typedef enum {
     EQUIP_SLOT_NONE,
 } EquipSlot;
 
+#ifdef PC_PORT
+EquipSlot IsItemEquippedReal(u32 itemId);
+#endif
+
 /** Function used to create the item. */
 typedef enum {
     CREATE_ITEM_0,
