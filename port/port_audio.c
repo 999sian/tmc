@@ -257,7 +257,9 @@ static void Port_Audio_Feed(void* userdata, SDL_AudioStream* stream, int additio
         /* gMain.muteAudio is written on the main thread; read it with a relaxed
            atomic load here on the SDL audio thread to avoid a data race. It is a
            rarely-changing u8 flag, so relaxed ordering is sufficient. */
-        Port_M4A_Backend_Render(mix, (uint32_t)frames, __atomic_load_n(&gMain.muteAudio, __ATOMIC_RELAXED) != 0);
+        const bool muted = __atomic_load_n(&gMain.muteAudio, __ATOMIC_RELAXED) != 0;
+        const float masterVol = Port_Audio_GetMasterVolume();
+        Port_M4A_Backend_Render(mix, (uint32_t)frames, muted);
         /* GBA-accurate mode hands the synth output straight to SDL — no
            HPF/widen/soft-clip coloring — for A/B comparison against
            hardware/mGBA. The synth-side knobs (NEAREST resampling) are set
@@ -273,8 +275,20 @@ static void Port_Audio_Feed(void* userdata, SDL_AudioStream* stream, int additio
             }
         }
         /* Accessibility tone cues: summed on top of the game mix (after the
-         * DSP chain so they aren't filtered), clamped inside the mixer. */
-        Port_A11yAudio_Mix(buffer, frames);
+         * DSP chain so they aren't filtered), scaled by master volume and
+         * silenced when muted or at volume 0. */
+        if (!muted && masterVol > 0.0f) {
+            int16_t a11y[1024 * PORT_AUDIO_CHANNELS] = { 0 };
+            Port_A11yAudio_Mix(a11y, frames);
+            for (int i = 0; i < frames * PORT_AUDIO_CHANNELS; ++i) {
+                int s = (int)buffer[i] + (int)lrintf((float)a11y[i] * masterVol);
+                if (s > 32767)
+                    s = 32767;
+                else if (s < -32768)
+                    s = -32768;
+                buffer[i] = (int16_t)s;
+            }
+        }
         SDL_PutAudioStreamData(stream, buffer, frames * PORT_AUDIO_BYTES_PER_FRAME);
         remaining -= frames * PORT_AUDIO_BYTES_PER_FRAME;
     }
