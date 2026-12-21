@@ -48,6 +48,7 @@
 
 #include "assets_extractor_api.hpp"
 extern "C" const char* Port_GetLoadedRomPath(void);
+extern "C" bool Port_Rom_IsPatched(void);
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
