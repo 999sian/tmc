@@ -581,6 +581,25 @@ jobs:
           xmake build -y tts_text_test
           ./build/pc/tts_text_test.exe
 
+      - name: Build and run tts_text_test (Linux x86_64)
+        if: matrix.os_name == 'linux' && matrix.arch == 'x86_64'
+        shell: bash
+        run: |
+          xmake build -y tts_text_test
+          ./build/pc/tts_text_test
+
+      - name: Run widescreen tests (Linux x86_64)
+        if: matrix.os_name == 'linux' && matrix.arch == 'x86_64'
+        shell: bash
+        # ROM-free regression tests: the widescreen engine (rolls, easing,
+        # camera, shadows), scroll states and PPU window helpers are extracted
+        # from the production sources and compiled against stubs. Each exits
+        # nonzero on any failure.
+        run: |
+          python3 tools/widescreen_engine_regression_test.py
+          python3 tools/widescreen_regression_test.py
+          python3 tools/widescreen_scroll_regression_test.py
+
       - name: Smoke test tmc_pc headless (Linux)
         if: matrix.os_name == 'linux'
         shell: bash
@@ -734,7 +753,7 @@ jobs:
         env:
           VERSION_LABEL: ${{ inputs.version_label }}
         run: |
-          VERSION="$(sed -n 's/^local TMC_PC_VERSION = "\(.*\)"/\1/p' xmake.lua)"
+          VERSION="$(sed -n 's/^local TMC_PC_VERSION = "\([^"]*\)".*/\1/p' xmake.lua)"
           python3 tools/make_macos_app.py --binary "build/pc/${{ matrix.exe_name }}" \
             --out app-artifact/Picori.app --version "$VERSION"
           codesign --verify --strict app-artifact/Picori.app
