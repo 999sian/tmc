@@ -63,13 +63,13 @@ jobs:
           # degraded to serial there). Also reachable via os_filter
           # windows-arm or arm.
           windows_arm='{"runner":"windows-11-arm","os_name":"windows","arch":"arm64","region":"multi","flag":"--usa","exe_name":"tmc_pc.exe","extractor_name":"asset_extractor.exe"}'
-          # macos-14 = Apple Silicon arm64; macos-15-intel = Intel x86_64.
+          # macos-15 = Apple Silicon arm64; macos-15-intel = Intel x86_64.
           # Use the explicit Intel label: older Intel image aliases can remain
           # queued indefinitely once GitHub-hosted runner capacity/labels move.
           # Both keep os_name="macos" so the brew dep-install step's condition
           # (`matrix.os_name == 'macos'`) covers both runners. Archive name uses
           # ${matrix.arch} to disambiguate the assets.
-          macos_arm='{"runner":"macos-14","os_name":"macos","arch":"arm64","region":"multi","flag":"--usa","exe_name":"tmc_pc","extractor_name":"asset_extractor"}'
+          macos_arm='{"runner":"macos-15","os_name":"macos","arch":"arm64","region":"multi","flag":"--usa","exe_name":"tmc_pc","extractor_name":"asset_extractor"}'
           macos_x86='{"runner":"macos-15-intel","os_name":"macos","arch":"x86_64","region":"multi","flag":"--usa","exe_name":"tmc_pc","extractor_name":"asset_extractor"}'
           # Full release/CI coverage is six native hosted targets:
           #   x86_64: Linux, Windows, macOS Intel
@@ -166,7 +166,7 @@ jobs:
         if: matrix.os_name == 'macos'
         # build.py's dep-probe wants fmt + nlohmann-json reachable via
         # pkg-config; libomp covers the OpenMP runtime ViruaPPU uses for
-        # scanline parallelism. The hosted macos-14 / macos-13 runners
+        # scanline parallelism. The hosted macos-15 / macos-15-intel runners
         # come with Homebrew, libpng, and the Xcode CLT preinstalled.
         run: brew install fmt nlohmann-json libomp
 
