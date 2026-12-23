@@ -11,7 +11,8 @@
 GfxSlotList gGFXSlots;
 OAMControls gOAMControls;
 LinkedList gEntityLists[9];
-PlayerEntity gPlayerEntity;
+static PlayerEntity sPlayerEntity;
+PlayerEntity* gPortCurPlayerEntity = &sPlayerEntity;
 GenericEntity gAuxPlayerEntities[MAX_AUX_PLAYER_ENTITIES], gEntities[MAX_ENTITIES];
 struct_gUnk_020000C0 gUnk_020000C0[0x30];
 int gActiveRegion;

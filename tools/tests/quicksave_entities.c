@@ -37,13 +37,23 @@ u8 gEwram[0x40000], gIwram[0x8000], gVram[0x18000], gIoMem[0x400];
 u32 gRand;
 u64 gPracticeFrame;
 #define DEFINE_GLOBAL(name) __typeof__(name) name
-DEFINE_GLOBAL(gSave); DEFINE_GLOBAL(gPlayerEntity); DEFINE_GLOBAL(gPlayerState);
+DEFINE_GLOBAL(gSave);
 DEFINE_GLOBAL(gMain); DEFINE_GLOBAL(gRoomControls); DEFINE_GLOBAL(gRoomTransition);
 DEFINE_GLOBAL(gEntities); DEFINE_GLOBAL(gEntityLists); DEFINE_GLOBAL(gAuxPlayerEntities);
-DEFINE_GLOBAL(gCarriedEntity); DEFINE_GLOBAL(gEntCount); DEFINE_GLOBAL(gManagerCount);
-DEFINE_GLOBAL(gActiveItems);
+DEFINE_GLOBAL(gEntCount); DEFINE_GLOBAL(gManagerCount);
 LinkedList gEntityListsBackup[9];
-Entity* gPlayerClones[3];
+PlayerEntity gPortPlayerEntities[PORT_MAX_PLAYERS];
+PlayerState gPortPlayerStates[PORT_MAX_PLAYERS];
+Entity* gPortPlayerClones[PORT_MAX_PLAYERS][3];
+ItemBehavior gPortActiveItems[PORT_MAX_PLAYERS][MAX_ACTIVE_ITEMS];
+PossibleInteraction gPortPossibleInteractions[PORT_MAX_PLAYERS];
+CarriedEntity gPortCarriedEntities[PORT_MAX_PLAYERS];
+PlayerEntity* gPortCurPlayerEntity = &gPortPlayerEntities[0];
+PlayerState* gPortCurPlayerState = &gPortPlayerStates[0];
+Entity* (*gPortCurPlayerClones)[3] = &gPortPlayerClones[0];
+ItemBehavior (*gPortCurActiveItems)[MAX_ACTIVE_ITEMS] = &gPortActiveItems[0];
+PossibleInteraction* gPortCurPossibleInteraction = &gPortPossibleInteractions[0];
+CarriedEntity* gPortCurCarriedEntity = &gPortCarriedEntities[0];
 UpdateContext gUpdateContext;
 void Port_RestorePlayerHitbox(void) {}
 

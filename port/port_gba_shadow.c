@@ -49,7 +49,7 @@
 #include "kinstone.h"
 #include "main.h"
 #include "message.h"
-#include "player.h"
+#include "port_player_storage.h"
 #include "room.h"
 #include "save.h"
 #include "script.h"
@@ -145,7 +145,7 @@ static const ShadowRow sIwramRows[] = {
     { 0x01000u, &gMain, sizeof(gMain) },                       /* game state + substate */
     { 0x010A0u, &gRoomTransition, sizeof(gRoomTransition) },   /* destination area/room during a transition */
     { 0x03DBCu, &gEntCount, sizeof(gEntCount) },               /* live entity count */
-    { 0x03F80u, &gPlayerState, 0x2Cu },                        /* floor type, swim/dash state, tile position */
+    { 0x03F80u, &gPortPlayerStates[0], 0x2Cu },                /* player 1: floor type, swim/dash state, tile position */
 };
 
 /* ------------------------------------------------------------------------- */

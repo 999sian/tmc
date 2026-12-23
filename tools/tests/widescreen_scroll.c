@@ -8,8 +8,10 @@
 #include <string.h>
 
 RoomControls gRoomControls;
-PlayerEntity gPlayerEntity;
-PlayerState gPlayerState;
+static PlayerEntity sPlayerEntity;
+PlayerEntity* gPortCurPlayerEntity = &sPlayerEntity;
+static PlayerState sPlayerState;
+PlayerState* gPortCurPlayerState = &sPlayerState;
 RoomTransition gRoomTransition;
 Area gArea;
 u8 gUpdateVisibleTiles;

@@ -60,6 +60,7 @@ extern int fileno(FILE*);
 #include "save.h"
 #include "main.h"
 #include "entity.h"
+#include "port_player_storage.h"
 #include "port_gba_mem.h"
 #include "port_runtime_config.h"
 #include "region.h" /* REGION_IS_EU/JP — per-region savestate isolation (#21) */
@@ -69,7 +70,6 @@ extern u8 gIwram[];
 extern u8 gVram[];
 extern u8 gIoMem[];
 extern LinkedList gEntityListsBackup[9];
-extern Entity* gPlayerClones[3];
 extern UpdateContext gUpdateContext;
 
 /* The gameplay PRNG seed. On GBA this lived in IWRAM (0x03001150) and was
@@ -99,14 +99,16 @@ typedef struct {
  * save, but for restore the order must stay consistent with what was on
  * disk — which is why the disk format records the total size and we
  * reject files that don't match the current region layout. */
+/* Version 7 records only player one. Bind its original regions to fixed
+ * storage, preserving sizes and order regardless of the current selection. */
 static StateRegion sRegions[] = {
     { gEwram, 0x40000, "gEwram" },
     { gIwram, 0x8000, "gIwram" },
     { gVram, 0x18000, "gVram" },
     { gIoMem, 0x400, "gIoMem" },
     { &gSave, sizeof(gSave), "gSave" },
-    { &gPlayerEntity, sizeof(gPlayerEntity), "gPlayerEntity", 1 },
-    { &gPlayerState, sizeof(gPlayerState), "gPlayerState", 1 },
+    { &gPortPlayerEntities[0], sizeof(gPlayerEntity), "gPlayerEntity", 1 },
+    { &gPortPlayerStates[0], sizeof(gPlayerState), "gPlayerState", 1 },
     { &gMain, sizeof(gMain), "gMain" },
     { &gRoomControls, sizeof(gRoomControls), "gRoomControls", 1 },
     { &gRoomTransition, sizeof(gRoomTransition), "gRoomTransition", 1 },
@@ -116,11 +118,11 @@ static StateRegion sRegions[] = {
     { gEntityLists, sizeof(gEntityLists), "gEntityLists", 1 },
     { gEntityListsBackup, sizeof(gEntityListsBackup), "gEntityListsBackup", 1 },
     { gAuxPlayerEntities, sizeof(gAuxPlayerEntities), "gAuxPlayerEntities", 1 },
-    { &gCarriedEntity, sizeof(gCarriedEntity), "gCarriedEntity", 1 },
+    { &gPortCarriedEntities[0], sizeof(gCarriedEntity), "gCarriedEntity", 1 },
     { &gEntCount, sizeof(gEntCount), "gEntCount" },
     { &gManagerCount, sizeof(gManagerCount), "gManagerCount" },
-    { gActiveItems, sizeof(gActiveItems), "gActiveItems", 1 },
-    { gPlayerClones, sizeof(gPlayerClones), "gPlayerClones", 1 },
+    { gPortActiveItems[0], sizeof(gActiveItems), "gActiveItems", 1 },
+    { gPortPlayerClones[0], sizeof(gPlayerClones), "gPlayerClones", 1 },
     { &gUpdateContext, sizeof(gUpdateContext), "gUpdateContext", 1 },
 };
 
