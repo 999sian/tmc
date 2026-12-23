@@ -20,6 +20,7 @@
 #include "save.h"
 #include "area.h"
 #include "player.h"
+#include "port_player_storage.h"
 #include "main.h"        /* Main / gMain */
 #include "room.h"        /* RoomControls / RoomHeader / gRoomControls */
 #include "transitions.h" /* Transition / RoomTransition / gRoomTransition */
@@ -40,8 +41,18 @@ const u8 gQuiverSizes[]  = { 30, 50, 70, 99 };  /* mirrors src/itemUtils.c */
 
 /* ---- state/stubs for warp readiness and otherwise unused engine helpers ---- */
 Main gMain;
-PlayerState gPlayerState;
-PlayerEntity gPlayerEntity;
+PlayerEntity gPortPlayerEntities[PORT_MAX_PLAYERS];
+PlayerState gPortPlayerStates[PORT_MAX_PLAYERS];
+Entity* gPortPlayerClones[PORT_MAX_PLAYERS][3];
+ItemBehavior gPortActiveItems[PORT_MAX_PLAYERS][MAX_ACTIVE_ITEMS];
+PossibleInteraction gPortPossibleInteractions[PORT_MAX_PLAYERS];
+CarriedEntity gPortCarriedEntities[PORT_MAX_PLAYERS];
+PlayerEntity* gPortCurPlayerEntity = &gPortPlayerEntities[0];
+PlayerState* gPortCurPlayerState = &gPortPlayerStates[0];
+Entity* (*gPortCurPlayerClones)[3] = &gPortPlayerClones[0];
+ItemBehavior (*gPortCurActiveItems)[MAX_ACTIVE_ITEMS] = &gPortActiveItems[0];
+PossibleInteraction* gPortCurPossibleInteraction = &gPortPossibleInteractions[0];
+CarriedEntity* gPortCurCarriedEntity = &gPortCarriedEntities[0];
 RoomControls gRoomControls;
 RoomTransition gRoomTransition;
 RoomHeader* gAreaRoomHeaders[0x90];
@@ -91,7 +102,35 @@ static int IdxByName(const char* name) {
     return -1;
 }
 
+/* The Linux x86_64 CI job runs this target without a ROM. */
+static void CheckBindings(int index) {
+    CHECK(Port_PlayerContextIndex() == index, "player index");
+    CHECK(&gPlayerEntity == &gPortPlayerEntities[index], "entity binding");
+    CHECK(&gPlayerState == &gPortPlayerStates[index], "state binding");
+    CHECK(gActiveItems == gPortActiveItems[index], "item binding");
+    CHECK(gPlayerClones == gPortPlayerClones[index], "clone binding");
+    CHECK(&gPossibleInteraction == &gPortPossibleInteractions[index], "interaction binding");
+    CHECK(&gCarriedEntity == &gPortCarriedEntities[index], "carried object binding");
+}
+
+static void CheckSelection(void) {
+    CheckBindings(0);
+    int outer = Port_SelectPlayerContext(1);
+    CheckBindings(1);
+    CHECK(outer == 0, "return original context");
+    CHECK(Port_SelectPlayerContext(PORT_MAX_PLAYERS) == -1, "reject invalid player");
+    CheckBindings(1);
+    int inner = Port_SelectPlayerContext(0);
+    CheckBindings(0);
+    CHECK(inner == 1, "return nested context");
+    Port_SelectPlayerContext(inner);
+    CheckBindings(1);
+    Port_SelectPlayerContext(outer);
+    CheckBindings(0);
+}
+
 int main(void) {
+    CheckSelection();
     memset(&gSave, 0, sizeof(gSave));
     memset(&gArea, 0, sizeof(gArea));
 

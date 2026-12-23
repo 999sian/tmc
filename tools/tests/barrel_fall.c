@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include "src/manager/rollingBarrelManager.c"
-PlayerEntity gPlayerEntity;
-PlayerState gPlayerState;
+static PlayerEntity sPlayerEntity;
+PlayerEntity* gPortCurPlayerEntity = &sPlayerEntity;
+static PlayerState sPlayerState;
+PlayerState* gPortCurPlayerState = &sPlayerState;
 RoomControls gRoomControls;
 RoomTransition gRoomTransition;
 SaveFile gSave;
