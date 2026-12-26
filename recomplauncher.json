@@ -22,7 +22,14 @@
   ],
   "start": {
     "program": ["tmc_pc.exe", "tmc_pc"],
-    "args": ["--skip-launcher"]
+    "args": ["--skip-launcher"],
+    "opens": "game"
+  },
+  "handles_discord_presence": true,
+  "system": {
+    "linux": {
+      "glibc": "2.35"
+    }
   },
   "config": [
     {
@@ -32,6 +39,52 @@
           "path": "{install}/config.json"
         }
       ]
+    }
+  ],
+  "settings": [
+    {
+      "id": "fullscreen",
+      "label": "Fullscreen",
+      "choices": [
+        { "label": "Off", "set": { "fullscreen": "false" } },
+        { "label": "On", "set": { "fullscreen": "true" } }
+      ],
+      "defaults": { "fullscreen": "false" }
+    },
+    {
+      "id": "window-scale",
+      "label": "Window Size",
+      "help": "Times the Game Boy Advance's own size.",
+      "slider": { "key": "window_scale", "min": 1, "max": 10, "step": 1 },
+      "defaults": { "window_scale": "3" }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen (work in progress)",
+      "choices": [
+        { "label": "Off", "set": { "widescreen_enabled": "false" } },
+        { "label": "On", "set": { "widescreen_enabled": "true" } }
+      ],
+      "defaults": { "widescreen_enabled": "true" }
+    },
+    {
+      "id": "vsync",
+      "label": "VSync",
+      "choices": [
+        { "label": "Off", "set": { "vsync": "false" } },
+        { "label": "On", "set": { "vsync": "true" } }
+      ],
+      "defaults": { "vsync": "true" }
+    },
+    {
+      "id": "discord",
+      "label": "Discord Status",
+      "help": "Shows your current area, hearts and rupees on Discord.",
+      "choices": [
+        { "label": "Off", "set": { "discord_rpc": "false" } },
+        { "label": "On", "set": { "discord_rpc": "true" } }
+      ],
+      "defaults": { "discord_rpc": "false" }
     }
   ],
   "folders": {
