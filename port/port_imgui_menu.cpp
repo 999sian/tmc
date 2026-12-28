@@ -67,6 +67,7 @@ extern "C" void Port_ApplyLanguage(void);
 #include "port_ppu.h"
 #include "port_touch_controls.h"
 #include "port_hd_text.h"
+#include "port_text_layer.h"
 #include "port_menu_background.h"
 #include "port_reborn.h"
 #include "port_discord_rpc.h" /* Port_DiscordRpc_IsEnabled / SetEnabled */
@@ -1544,8 +1545,23 @@ extern "C" bool Port_ImGui_Render(void) {
                 !Port_PPU_LcdPersistenceEnabled())
                 Port_MenuBackground_Render(stage[0], stage[1], stage[2], stage[3],
                                            frame[0], frame[1], frame[2], frame[3]);
-            if (Port_Config_GetHdDialogue())
+            if (Port_Config_GetHdDialogue() && !Port_TextLayer_IsOn() && !Port_TextLayer_HasLines())
                 Port_HDText_Draw(pixels, width, 160, pitch, frame[0], frame[1], frame[2], frame[3]);
+        }
+    }
+
+    /* Outlined text of a translation. It belongs over the finished picture, so
+     * filters and shaders do not turn it off. */
+    {
+        float stage[4], frame[4];
+        int width = 0, pitch = 0;
+        if (Port_PPU_GetOverlayFrame(stage, frame, &width, &pitch)) {
+            if (Port_GlslpRuntime_IsActive()) { /* its last pass covers the whole window */
+                frame[0] = frame[1] = 0.0f;
+                frame[2] = ImGui::GetIO().DisplaySize.x;
+                frame[3] = ImGui::GetIO().DisplaySize.y;
+            }
+            Port_TextLayer_Draw(frame[0], frame[1], frame[2], frame[3], width, 160);
         }
     }
 

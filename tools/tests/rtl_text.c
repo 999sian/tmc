@@ -5,7 +5,11 @@
 #include "message.h"
 #include "port_gba_mem.h"
 #include "port_rom.h"
+#include "port_rtl_outline.h"
 #include "port_rtl_text.h"
+#include "port_text_layer.h"
+#include "cpu/mode1.h"
+#include "virtuappu.h"
 #include "save.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -28,6 +32,7 @@ u32 gRomSize = ROM_SIZE;
 int gActiveRegion = TMC_REGION_USA;
 SaveFile gSave;
 u32* gTranslations[16];
+TextRender gTextRender;
 void *gTextVariableSources[5], *gUnk_08109248[9], *gUnk_081092AC[10];
 u8 gUnk_08109244[4], gUnk_0810926C[64], gUnk_081092D4[346], gUnk_0810942E[160], gUnk_081094CE[1378];
 static struct {
@@ -212,10 +217,11 @@ static u32 Pixel(int x, int y) {
     return x & 1 ? pair >> 4 : pair & 0xf;
 }
 
+static u16 sMap[0x400];
+static u8 sTiles[0x4000];
+
 static void Draw(const char* text) {
-    static u16 map[0x400];
-    static u8 tiles[0x4000];
-    Font font = { .dest = map, .gfx_dest = tiles, .buffer_loc = sCanvas.text, .gfx_src = 1, .width = 64 };
+    Font font = { .dest = sMap, .gfx_dest = sTiles, .buffer_loc = sCanvas.text, .gfx_src = 1, .width = 64 };
     memset(&sCanvas, 0x5a, sizeof(sCanvas));
     ShowTextBox((uintptr_t)text, &font);
     for (u32 i = 0; i < sizeof(sCanvas.guard); i++)
@@ -259,6 +265,205 @@ static void CheckSpeech(void) {
     assert(!Port_RtlText_AppendUtf8(&token, text, 8, &length, code) && length == 0);
 }
 
+/* Outlines: glyph n and the digits are a square, 64 units to the pixel. One
+ * picture: two tiles of the ROM that show a square as well. */
+enum { PICTURE = 0x1f000, OUTLINE_LINE = 13 };
+static u32 AddOutlines(u32 fontSize) {
+    u8* p = gRomData + FONT + (fontSize = (fontSize + 3) & ~3u);
+    u16* words = (u16*)p;
+    const u32 count = GLYPHS + 10, anchors = GLYPHS + 2, square = 16 + count * 8 + anchors * 8;
+    static const u16 mesh[] = { 1, 4, 2, 0, 4, 0, 0, 64, 0, 64, 64, 0, 64, 0, 1, 2, 0, 2, 3 };
+    const u32 rows = square + sizeof(mesh), table = (rows + 64 + 15) & ~15u;
+    u32* picture = (u32*)(p + table);
+    memcpy(p, "RTLOUTL\x01", 8);
+    words[4] = 64, words[5] = OUTLINE_LINE * 64, words[6] = count, words[7] = table / 16;
+    for (u32 i = 0; i < count; i++) {
+        u16* entry = &words[8 + i * 4];
+        entry[0] = i < 10 ? 0x130 + i : SHAPED(i - 10);
+        entry[1] = i == 10 + G_MARK ? 0 : 5 * 64;
+        entry[2] = square, entry[3] = 0;
+    }
+    for (u32 i = 0; i < anchors * 4; i++) /* marks: 2 pixels in, 8 up */
+        words[8 + count * 4 + i] = i & 1 ? 8 * 64 : 2 * 64;
+    memcpy(p + square, mesh, sizeof(mesh));
+    memset(p + rows, 5, 64);
+    *picture++ = 1, *picture++ = table + 8;   /* one picture */
+    *picture++ = 2 | 1 << 16, *picture++ = 0; /* two tiles, one shape */
+    for (u32 i = 0; i < 2; i++) {
+        *picture++ = i * 8, *picture++ = i; /* x and y, number */
+        *picture++ = PICTURE + i * 32, *picture++ = 0;
+        for (u32 k = 0; k < 32; k++)
+            gRomData[PICTURE + i * 32 + k] = k * 7 + i;
+    }
+    *picture++ = square, *picture++ = rows, *picture++ = 0; /* colour 5 in every row */
+    memcpy(gRomData + FONT + 16, &fontSize, 4);
+    return fontSize + (u8*)picture - p;
+}
+
+static bool Near(float a, float b) {
+    return a > b - 0.02f && a < b + 0.02f;
+}
+
+/* The line that the canvas' first tile belongs to, after drawing. */
+static const PortTextLine* DrawLine(const char* text) {
+    PortTextLabel label;
+    Draw(text);
+    return Port_TextLayer_ReadLabel(sCanvas.text, &label) ? label.line : NULL;
+}
+
+static void CheckLayout(void) {
+    const PortTextLine* line = DrawLine("\x80\xa1\xa2");
+    PortTextLabel label;
+    /* from the right edge of 64 pixels, with the font's own advances */
+    assert(line != NULL && line->count == 2 && line->columns == 8);
+    assert(Near(line->shapes[0].x, 59) && Near(line->shapes[1].x, 54) && Near(line->shapes[0].y, OUTLINE_LINE));
+    assert(line->shapes[0].ink == 14);
+    for (u32 i = 0; i < 16; i++) /* every tile knows its place in the line */
+        assert(Port_TextLayer_ReadLabel(&sCanvas.text[i * 32], &label) && label.column == i / 2 && label.row == i % 2);
+    /* a mark sits on its letter, a number keeps its own order */
+    line = DrawLine("\x80\xa2\xa5"
+                    "12\xa2");
+    assert(line->count == 5 && Near(line->shapes[1].x, line->shapes[0].x + 2) && Near(line->shapes[1].y, 5));
+    assert(Near(line->shapes[2].x, 49) && Near(line->shapes[3].x, 54) && Near(line->shapes[4].x, 44));
+    /* a line that is too long is narrowed, and what follows a number stays in order */
+    line = DrawLine("\x80\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2"
+                    "123\xa2\xa2\xa2");
+    assert(line->count == 17 && Near(line->fit, 64.0f / 85));
+    for (u32 i = 0; i < line->count; i++)
+        assert(line->shapes[i].left > -0.5f && line->shapes[i].right < 64.5f && line->shapes[i].scaleX < 1.0f / 64);
+    assert(line->shapes[11].x < line->shapes[13].x && line->shapes[14].x < line->shapes[11].x);
+    assert(line->shapes[15].x < line->shapes[14].x);
+    /* so is a left-to-right line, and only that one */
+    line = DrawLine("1234567890123456"); /* 16 digits, 5 pixels each */
+    assert(line->count == 16 && line->shapes[0].scaleX < 0.8f / 64);
+    assert(line->shapes[15].right < 64.5f && line->shapes[15].x > 58 && line->shapes[15].x < 60);
+    line = DrawLine("12");
+    assert(Near(line->shapes[0].scaleX * 64, 1) && Near(line->shapes[1].x, 5));
+    /* for readers that do not know about labels */
+    assert(Port_TextLayer_Flatten(sCanvas.text, 0x200) == 16);
+    assert(!Port_TextLayer_ReadLabel(sCanvas.text, &label));
+    Port_TextLayer_SetAvailable(false);
+    CheckDrawing();
+    Port_TextLayer_SetAvailable(true);
+}
+
+/* ---- the screen ---- */
+
+static void SetIo(u32 at, u32 value) {
+    gIoMem[at] = value, gIoMem[at + 1] = value >> 8;
+}
+
+/* The box of Draw at tile (2, 2) of background 0, and the picture as a sprite at (40, 80). */
+static bool sOtherPicture;
+static size_t Render(const char* text, const PortTextPatch** patches) {
+    VirtuaPPUMode1GbaMemory memory = { gIoMem, gVram, gBgPltt, gObjPltt, gOamMem };
+    bool on;
+    memset(gVram, 0, sizeof(gVram));
+    for (int i = 0; i < 128; i++)
+        gOamMem[i * 4] = 0x200;
+    for (int i = 0; i < 16; i++)
+        gBgPltt[i] = i * 0x421, gObjPltt[i] = i << 5;
+    memset(sTiles, 0, sizeof(sTiles)), memset(sMap, 0, sizeof(sMap));
+    Draw(text);
+    memcpy(gVram + 32, sTiles, 0x400);
+    for (int row = 0; row < 2; row++)
+        memcpy(gVram + 0xf800 + (row + 2) * 64 + 4, &sMap[row * 32], 16);
+    memcpy(gVram + 0x10000 + 20 * 32, gRomData + PICTURE, 64);
+    gVram[0x10000 + 20 * 32 + 40] ^= sOtherPicture;
+    gOamMem[0] = 80 | 1 << 14, gOamMem[1] = 40, gOamMem[2] = 20; /* 16 x 8 */
+    SetIo(8, 0x1f00);
+    virtuappu_mode1_bind_gba_memory(&memory);
+    virtuappu_registers.mode = 1, virtuappu_registers.frame_width = 240,
+    virtuappu_registers.frame_pitch = MODE1_GBA_WIDTH;
+    on = Port_TextLayer_BeginFrame();
+    if (on)
+        Port_TextLayer_Render(NULL);
+    else
+        virtuappu_render_frame();
+    Port_TextLayer_EndFrame();
+    return on ? Port_TextLayer_GetPatches(patches) : 0;
+}
+
+static u32 ScreenPixel(int x, int y) {
+    return virtuappu_frame_buffer[y * MODE1_GBA_WIDTH + x] & 0xffffff;
+}
+
+static void CheckScreen(void) {
+    static const char text[] = "\x80\xa1\xa2";
+    const PortTextPatch* patches;
+    size_t count, i, letters = 0, pictures = 0;
+    u32 paper;
+
+    memset(gIoMem, 0, sizeof(gIoMem));
+    SetIo(0, 0x1140); /* background 0 and sprites */
+    count = Render(text, &patches);
+    paper = ScreenPixel(17, 17);
+    for (i = 0; i < count; i++) {
+        const bool picture = patches[i].rowInks != NULL;
+        letters += !picture, pictures += picture;
+        assert(patches[i].originX == (picture ? 40 : 16) && patches[i].originY == (picture ? 80 : 16));
+        assert(patches[i].color >> 24 == 0xff);
+        assert(picture || (patches[i].color & 0xff) == (patches[i].color >> 8 & 0xff)); /* grey, as in the palette */
+        assert(!picture || ((patches[i].color & 0xff00) != 0 && (patches[i].color & 0xff00ff) == 0)); /* green */
+        assert(patches[i].left >= 16 && patches[i].right <= 80 && patches[i].top >= 16 && patches[i].bottom <= 88);
+    }
+    assert(letters != 0 && pictures != 0);
+    for (int y = 16; y < 32; y++) /* the pixel letters are not underneath */
+        for (int x = 16; x < 80; x++)
+            assert(ScreenPixel(x, y) == paper);
+    /* a window leaves half of the box */
+    SetIo(0, 0x3140), SetIo(0x40, 75 << 8 | 240), SetIo(0x44, 160), SetIo(0x48, 0x3f), SetIo(0x4a, 0);
+    count = Render(text, &patches);
+    assert(count != 0);
+    for (i = 0; i < count; i++)
+        assert(patches[i].left >= 75);
+    SetIo(0, 0x40); /* everything is off */
+    assert(Render(text, &patches) == 0);
+    /* a picture that is not quite the translation's stays as it is */
+    SetIo(0, 0x1040);
+    assert(Render("x", &patches) != 0);
+    assert(ScreenPixel(42, 80) == ScreenPixel(120, 80));
+    sOtherPicture = true;
+    assert(Render("x", &patches) == 0 && ScreenPixel(42, 80) != ScreenPixel(120, 80));
+    sOtherPicture = false;
+    SetIo(0, 0x1140);
+}
+
+static void CheckOutlines(u32 fontSize) {
+    const PortTextPatch* patches;
+    u32 start, loaded = 0;
+    u8* good = malloc(ROM_SIZE);
+    Port_TextLayer_SetAvailable(true);
+    assert(Port_RtlText_IsActive() && Port_TextLayer_IsOn() && Port_TextPictures_Any());
+    CheckLayout();
+    CheckScreen();
+    memcpy(good, gRomData, ROM_SIZE);
+    memcpy(&start, gRomData + FONT + 16, 4);
+    srand(3);
+    for (int n = 0; n < 4000; n++) {
+        memcpy(gRomData, good, ROM_SIZE);
+        for (int i = rand() % 3; i >= 0; i--)
+            gRomData[FONT + start + rand() % (fontSize - start)] = rand();
+        Port_RtlText_Reset();
+        Port_TextLayer_SetAvailable(true);
+        loaded += Port_TextLayer_IsOn();
+        for (size_t i = Render("\x80\xa0\xa5\xa1 \xa0\xa4\xa3 12 \xa2", &patches); i-- > 0;) {
+            for (u32 k = 0; k < patches[i].count; k++) {
+                const PortRtlOutline outline = Port_RtlOutline_Read(patches[i].shapes[k].shape);
+                for (u32 t = 0; t < outline.triangleCount * 6; t += 2)
+                    assert((outline.triangles[t] | outline.triangles[t + 1] << 8) < (int)outline.pointCount);
+                assert(outline.triangles == NULL ||
+                       outline.triangles + outline.triangleCount * 6 <= gRomData + FONT + fontSize);
+            }
+        }
+    }
+    assert(loaded > 1000 && loaded < 4000);
+    memcpy(gRomData, good, ROM_SIZE);
+    Port_RtlText_Reset();
+    free(good);
+    Port_TextLayer_SetAvailable(false);
+}
+
 /* A damaged marker or font block turns the feature off or draws rubbish, but never leaves the canvas. */
 static void CheckDamage(u32 fontSize) {
     static const char text[] = "\x80\xa0\xa5\xa1 \xa0\xa4\xa3 12 \xa0\xa5\xa5\xa5\xa2\xa1\xa0\xa0\xa0\xa0\xa0\xa0\xa0";
@@ -299,7 +504,11 @@ int main(void) {
     CheckDrawing();
     CheckSpeech();
     CheckDamage(fontSize);
-    assert(Port_RtlText_IsActive());
+    fontSize = AddOutlines(fontSize);
+    Install(TABLE, fontSize);
+    CheckOutlines(fontSize);
+    CheckShaping();
+    CheckDrawing();
     gSaveHeader->language = 2; /* another language of the same ROM */
     CheckOff();
     gSaveHeader->language = 1;

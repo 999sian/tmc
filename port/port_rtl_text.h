@@ -36,6 +36,23 @@ static inline bool Port_RtlText_IsShaped(u32 code) {
 }
 u32 Port_RtlText_ShapedWidth(u32 code);
 
+/* Text with outlines (port_text_layer.h). Both return false when there are none,
+ * and the caller goes on with the 12-pixel font. */
+
+/* Add a character's width to a line's: whole pixels, and a rest that
+ * Port_RtlText_WidthRest turns into pixels at the end of the line. */
+#define PORT_RTL_WIDTH_RIM 0x8000
+bool Port_RtlText_AddWidth(u32 code, bool fixed, u32* pixels, u32* rest);
+u32 Port_RtlText_WidthRest(u32 rest);
+/* sub_0805F7DC. `moved` receives how far the pen moved. */
+bool Port_RtlText_DrawSmooth(u32 code, WStruct* canvas, u32* moved);
+/* Narrows the left-to-right line drawn next, `width` pixels wide, to `room` pixels. 0, 0 ends it. */
+void Port_RtlText_FitLatin(u32 width, u32 room);
+/* One line of up to `length` characters, with the font's own spacing and
+ * narrowed if it is wider than the canvas. For names, whose cells have a fixed
+ * width in the 12-pixel font. */
+bool Port_RtlText_DrawFitted(const char* text, u32 length, WStruct* canvas);
+
 /* Draw `code`, just read from `token`, on a right-to-left line that occupies
  * [left, left + width) of the canvas. Returns how far the pen moved. */
 u32 Port_RtlText_Draw(Token* token, WStruct* canvas, u32 code, u32 left, u32 width);

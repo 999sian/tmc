@@ -9,6 +9,7 @@
 #include "port_gpu_raster.h"   /* GPU PPU rasterizer (docs/gpu-rasterizer-design.md) */
 #include "port_imgui_menu.h"
 #include "port_softslots.h"
+#include "port_text_layer.h"
 #include "port_touch_controls.h"
 #include "port_widescreen.h"
 
@@ -1404,6 +1405,14 @@ static bool Port_PPU_TryGpuRaster(void) {
 }
 #endif /* TMC_GPU_RENDERER */
 
+/* Text goes over the finished picture through ImGui. Readers of the raw frame
+ * or of video memory get the 12-pixel font instead. */
+extern "C" int Port_Shm_IsActive(void);
+static bool Port_PPU_CanDrawTextLayer(void) {
+    return (sBackend == RenderBackend::Gpu || sBackend == RenderBackend::Renderer) && Port_ImGui_CanPresent() &&
+           !Port_Config_GetConsoleParity() && !Port_Config_GetVoxelView() && !Port_Shm_IsActive();
+}
+
 extern "C" void Port_PPU_PresentFrame(void) {
     uint16_t dispcnt;
     uint8_t gbaMode;
@@ -1457,7 +1466,17 @@ extern "C" void Port_PPU_PresentFrame(void) {
     virtuappu_mode1_bg2x_hdma_strobe = port_hdma_dest_overlaps(gIoMem + 0x28, gIoMem + 0x2C) != 0;
     virtuappu_mode1_bg2y_hdma_strobe = port_hdma_dest_overlaps(gIoMem + 0x2C, gIoMem + 0x30) != 0;
 
-    {
+    /* Outlined text (port_text_layer.h) draws the frame itself, on the CPU, and
+     * keeps the PPU on its copy of video memory until the frame is presented. */
+    struct TextLayerFrame {
+        ~TextLayerFrame() { Port_TextLayer_EndFrame(); }
+    } textLayerFrame;
+    Port_TextLayer_SetAvailable(Port_PPU_CanDrawTextLayer());
+    if (Port_TextLayer_BeginFrame()) {
+        const uint64_t t0 = SDL_GetTicksNS();
+        Port_TextLayer_Render(Port_PPU_ColorCorrectBuffer);
+        gPortProfileRenderNs += SDL_GetTicksNS() - t0;
+    } else {
         bool gpu_ok = false;
 #ifdef TMC_GPU_RENDERER
         if (Port_Profile_Enabled()) {

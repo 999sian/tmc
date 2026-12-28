@@ -15,7 +15,9 @@ extern void UnpackTextNibbles(void*, u8*);
 #include "port_rom.h"
 #include "port_asset_loader.h"
 #include "port_rtl_text.h"
+#include "port_text_layer.h"
 #include <stdio.h>
+#define SMOOTH_TEXT Port_TextLayer_IsOn()
 #define gUnk_02036AD8 (*(u8*)&gEwram[0x36AD8])
 #define gUnk_02036A58 (*(u8*)&gEwram[0x36A58])
 #else
@@ -535,6 +537,9 @@ u32 GetFontStrWith(Token* param_1, u32 param_2) {
     rv = 0;
     uVar5 = 0;
     do {
+#ifdef PC_PORT
+        u32 rest = 0;
+#endif
         uVar4 = 0;
         r9 = 1;
         while (r9) {
@@ -556,6 +561,9 @@ u32 GetFontStrWith(Token* param_1, u32 param_2) {
                     break;
                 default:
 #ifdef PC_PORT
+                    if (Port_RtlText_AddWidth(character, uVar5 != 0, &uVar4, &rest)) {
+                        break;
+                    }
                     if (Port_RtlText_IsShaped(character)) {
                         uVar4 += Port_RtlText_ShapedWidth(character);
                         break;
@@ -579,6 +587,9 @@ u32 GetFontStrWith(Token* param_1, u32 param_2) {
                     }
             }
         }
+#ifdef PC_PORT
+        uVar4 += Port_RtlText_WidthRest(rest);
+#endif
         if (uVar4 > rv) {
             rv = uVar4;
         }
@@ -744,12 +755,30 @@ static u32 DrawRtlLine(Token* token, WStruct* canvas, u32 left, u32 width) {
     }
 }
 
+/* Where right-to-left lines start. A box may reach past the right edge of the
+ * screen, which left-to-right text does not notice; its lines start two tiles
+ * before the edge instead. */
+static u32 GetRtlLineWidth(const Font* font) {
+    const u16* const buffers[] = { gBG0Buffer, gBG1Buffer, gBG2Buffer, gBG3Buffer };
+    u32 i;
+
+    for (i = 0; i < ARRAY_COUNT(buffers) && !font->right_align; i++) {
+        if (font->dest >= buffers[i] && font->dest < buffers[i] + 0x400) {
+            const u32 room = DISPLAY_WIDTH - ((font->dest - buffers[i]) & 0x1f) * 8;
+            if (font->width > room && room > 2 * 8) {
+                return room - 2 * 8;
+            }
+        }
+    }
+    return font->width;
+}
+
 /* sub_0805F5CC for a right-to-left line: centred like the original, otherwise
  * aligned to the right side of the box. */
 static bool32 ShowRtlLine(Font* font, Token* token, WStruct* canvas) {
     u32 measured = GetFontStrWith(token, 0);
     u32 left = 0;
-    u32 width = font->width;
+    u32 width = GetRtlLineWidth(font);
     u32 firstCell = 0;
 
     MemFill32(sub_0805F8F8(font->fill_type), font->buffer_loc, ((font->width + 7) & 0x1f8) << 3);
@@ -801,6 +830,9 @@ bool32 sub_0805F5CC(Font* param_1, Token* param_2, WStruct* param_3) {
     fontStr = GetFontStrWith(param_2, 0);
     param_3->unk6 = param_1->right_align ? ((8 - ((fontStr + 1) >> 1)) & 7) : 0;
 
+#ifdef PC_PORT
+    Port_RtlText_FitLatin(fontStr & 0xffff, param_1->width - param_3->unk6);
+#endif
     if (sub_0805F6A4(param_2, param_3) != 0) {
         iVar4 = (s32)(param_3->unk6 + 7) / 8;
         puVar5 = param_1->dest;
@@ -817,6 +849,9 @@ bool32 sub_0805F5CC(Font* param_1, Token* param_2, WStruct* param_3) {
             param_1->dest += param_1->_16 * 0x20;
         }
     }
+#ifdef PC_PORT
+    Port_RtlText_FitLatin(0, 0);
+#endif
     return param_2->code > 0;
 }
 
@@ -837,7 +872,11 @@ u32 sub_0805F6A4(Token* param_1, WStruct* param_2) {
 
 #ifdef PC_PORT
     if (Port_RtlText_LineIsRtl(param_1)) {
-        return DrawRtlLine(param_1, param_2, param_2->unk6, GetFontStrWith(param_1, 0));
+        u32 width = GetFontStrWith(param_1, 0);
+        if (SMOOTH_TEXT && param_2->unk6 < param_2->unk4 && width > (u32)(param_2->unk4 - param_2->unk6)) {
+            width = param_2->unk4 - param_2->unk6; /* outlines can be narrowed */
+        }
+        return DrawRtlLine(param_1, param_2, param_2->unk6, width);
     }
 #endif
     iVar4 = 0;
@@ -882,6 +921,11 @@ u32 sub_0805F6A4(Token* param_1, WStruct* param_2) {
                 break;
             default:
                 iVar4 += sub_0805F7DC(uVar1, param_2);
+#ifdef PC_PORT
+                if (SMOOTH_TEXT) {
+                    break; /* outlines have their own spacing */
+                }
+#endif
                 if ((param_1->unk05 == 1) && (1 < param_2->unk6)) {
                     iVar4--;
                     param_2->unk6 = param_2->unk6 - 1;
@@ -922,6 +966,11 @@ u32 sub_0805F7DC(u32 r0, WStruct* r1) {
     u32 temp2;
     u32* offset;
 
+#ifdef PC_PORT
+    if (Port_RtlText_DrawSmooth(r0, r1, &temp)) {
+        return temp;
+    }
+#endif
     if (r1->unk4 <= r1->unk6)
         return 0;
 

@@ -28,6 +28,7 @@
 #include "fade.h"
 #ifdef PC_PORT
 #include "port_ppu.h"
+#include "port_rtl_text.h"
 #include "port_runtime_config.h"
 #include "port_tts.h"
 #endif
@@ -1027,6 +1028,10 @@ void sub_0805070C(void) {
             var0->unk6 = 0;
             MemClear(var0->unk8, 0x200);
             name = &gFileSelectState.saves[i].name[0];
+#ifdef PC_PORT
+            /* The name entry screen counts on letters of 8 pixels. */
+            if (gUI.lastState == STATE_NEW || !Port_RtlText_DrawFitted(name, FILENAME_LENGTH, var0))
+#endif
             for (j = 0; j < FILENAME_LENGTH; j++) {
                 sub_0805F7DC(name[j], var0);
             }

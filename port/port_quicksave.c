@@ -62,6 +62,7 @@ extern int fileno(FILE*);
 #include "entity.h"
 #include "port_gba_mem.h"
 #include "port_runtime_config.h"
+#include "port_text_layer.h"
 #include "region.h" /* REGION_IS_EU/JP — per-region savestate isolation (#21) */
 
 extern u8 gEwram[];
@@ -194,6 +195,10 @@ static int Snapshot_Capture(Slot* s) {
     u8* dst = s->snapshot;
     for (size_t i = 0; i < NUM_REGIONS; i++) {
         memcpy(dst, sRegions[i].ptr, sRegions[i].size);
+        if (sRegions[i].ptr == gVram || sRegions[i].ptr == gEwram) {
+            /* Outlined text is known to this run only; a state holds its pixels. */
+            Port_TextLayer_Flatten(dst, sRegions[i].size);
+        }
         dst += sRegions[i].size;
         s->saved_bases[i] = (u64)(uintptr_t)sRegions[i].ptr;
     }

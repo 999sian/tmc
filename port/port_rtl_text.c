@@ -2,6 +2,8 @@
 #include "enemy.h" /* sub_080026C4 / sub_080026F2 */
 #include "main.h"
 #include "port_rom.h"
+#include "port_rtl_outline.h"
+#include "port_text_layer.h"
 #include "region.h"
 #include "save.h"
 #include <string.h>
@@ -201,11 +203,24 @@ static bool LoadFont(const u32* table) {
     p += sFont.glyphCount * CELL_BYTES;
     sFont.anchors[0] = p;
     sFont.anchors[1] = p + anchorCount * 4;
-    return FontIsValid();
+    if (!FontIsValid()) {
+        return false;
+    }
+    /* Optional, and the 12-pixel letters do without it. */
+    offset = Read32(font + 16);
+    if (offset >= needed && offset < size) {
+        if (Port_RtlOutline_Load(font + offset, size - offset, sFont.glyphCount + sFont.ligatureCount * 2)) {
+            Port_TextPictures_Load(font + offset, size - offset, gRomData, gRomSize);
+        }
+    }
+    return true;
 }
 
 void Port_RtlText_Reset(void) {
     memset(&sFont, 0, sizeof(sFont));
+    Port_RtlOutline_Unload();
+    Port_TextPictures_Unload();
+    Port_TextLayer_Reset();
 }
 
 bool Port_RtlText_IsActive(void) {
@@ -221,6 +236,8 @@ bool Port_RtlText_IsActive(void) {
     }
     table = gTranslations[language];
     if (!sFont.known || table != sFont.table) {
+        Port_RtlOutline_Unload();
+        Port_TextPictures_Unload();
         sFont.active = LoadFont(table);
         sFont.table = table;
         sFont.known = true;
@@ -416,7 +433,7 @@ static u32 RetailWidth(u32 row) {
     return i - start;
 }
 
-static u32 GlyphWidth(u32 code, bool fixed) {
+static s32 GlyphWidth(u32 code, bool fixed) {
     const u32 bank = code >> 8;
     u32 width;
 
@@ -489,13 +506,14 @@ bool Port_RtlText_LineIsRtl(const Token* token) {
 
 /* Width of the left-to-right run (a number or Latin words) that starts with
  * `code`. Spaces and punctuation count only when the run goes on after them. */
-static u32 RunWidth(const Token* token, u32 code, bool fixed) {
+static s32 RunWidth(const Token* token, u32 code, bool fixed, s32 (*widthOf)(u32 code, bool fixed)) {
     Token ahead = *token;
     CharacterKind kind = Classify(code);
     bool latin = kind == KIND_LATIN;
     bool separator = false;
-    u32 width = GlyphWidth(code, fixed);
-    u32 pendingWidth = 0, pending = 0, i;
+    s32 width = widthOf(code, fixed);
+    s32 pendingWidth = 0;
+    u32 pending = 0, i;
 
     for (i = 0; i < SCAN_LIMIT; i++) {
         code = Port_RtlText_GetCharacter(&ahead);
@@ -506,7 +524,7 @@ static u32 RunWidth(const Token* token, u32 code, bool fixed) {
             break;
         }
         kind = Classify(code);
-        pendingWidth += GlyphWidth(code, fixed);
+        pendingWidth += widthOf(code, fixed);
         if (kind == KIND_DIGIT || kind == KIND_LATIN) {
             if (!latin && pending != 0 && !(kind == KIND_DIGIT && pending == 1 && separator)) {
                 break; /* two numbers in a row are two runs */
@@ -530,6 +548,469 @@ static u32 RunWidth(const Token* token, u32 code, bool fixed) {
         }
     }
     return width;
+}
+
+/* ---- outlines ---- */
+
+/* With outlines a line is laid out with the font's own advances, in units, and
+ * its letters go to the text layer (port_text_layer.h). The canvas pen follows
+ * in whole pixels. Characters without an outline, such as icons, keep their
+ * pixels: they are drawn into the line's art. */
+
+/* An outlined heading has a rim around its letters: `code` | RIM is its mesh. */
+enum { RIM = 0x4000, RIM_PIXELS = 1 };
+
+/* Left-to-right lines sit this much lower, like the 12-pixel Latin letters. */
+enum { LATIN_DROP = 2 };
+
+/* True while the original code draws into a line's art. */
+static bool sDrawingArt;
+
+static bool FindOutline(u32 code, bool rim, s32* advance, const u8** shape) {
+    const u32 bank = code >> 8;
+    const u32 low = code & 0xff;
+
+    if (bank == 0) {
+        if (low < ' ') {
+            return false; /* cursor pictures */
+        }
+        code = BANK_ASCII << 8 | low;
+    } else if (bank == BANK_OUTLINED) {
+        code = BANK_ASCII << 8 | low;
+    } else if (bank == BANK_RTL_OUTLINED) {
+        code = BANK_RTL << 8 | low;
+    }
+    return Port_RtlOutline_Find(rim ? code | RIM : code, advance, shape);
+}
+
+static bool IsRimmed(u32 code) {
+    return code >> 8 == BANK_OUTLINED || code >> 8 == BANK_RTL_OUTLINED;
+}
+
+/* A line is 16 pixels high. The rim needs some of them, so rimmed letters are a little smaller. */
+static s32 Sized(u32 code, s32 units) {
+    return IsRimmed(code) ? units * 9 / 10 : units;
+}
+
+/* Outline units from the top of a line down to its baseline. */
+static s32 Baseline(u32 code) {
+    const s32 baseline = Port_RtlOutline_Baseline();
+    return IsRimmed(code) ? baseline - (s32)Port_RtlOutline_Units() * 5 / 16 : baseline;
+}
+
+/* Width in outline units. */
+static s32 Advance(u32 code, bool fixed) {
+    const s32 units = Port_RtlOutline_Units();
+    const u8* shape;
+    s32 advance;
+
+    if (!FindOutline(code, false, &advance, &shape)) {
+        return GlyphWidth(code, fixed) * units;
+    }
+    return fixed && (code >> 8 <= BANK_ICON || code >> 8 == BANK_OUTLINED) ? 8 * units : Sized(code, advance);
+}
+
+static u32 RoundUp(s32 pen) {
+    const s32 units = Port_RtlOutline_Units();
+    return (pen + units - 1) / units;
+}
+
+bool Port_RtlText_AddWidth(u32 code, bool fixed, u32* pixels, u32* rest) {
+    s32 total;
+
+    if (!Port_TextLayer_IsOn()) {
+        return false;
+    }
+    total = (*rest & ~PORT_RTL_WIDTH_RIM) + Advance(code, fixed);
+    *pixels += total / Port_RtlOutline_Units();
+    *rest = total % Port_RtlOutline_Units() | (*rest & PORT_RTL_WIDTH_RIM) | (IsRimmed(code) ? PORT_RTL_WIDTH_RIM : 0);
+    return true;
+}
+
+u32 Port_RtlText_WidthRest(u32 rest) {
+    return ((rest & ~PORT_RTL_WIDTH_RIM) != 0) + (rest & PORT_RTL_WIDTH_RIM ? 2 * RIM_PIXELS : 0);
+}
+
+static u8 Ink(const WStruct* canvas, u32 pixel) {
+    return Port_Text_GetColorTable(canvas)[pixel] & 0xf;
+}
+
+/* Adds a letter or mark whose origin is at (x, y), in units from the line's top left corner. */
+static PortTextShape* AddShape(PortTextLine* line, const WStruct* canvas, u32 code, s32 x, s32 y, float stretch) {
+    const float pixel = 1.0f / Port_RtlOutline_Units();
+    const float size = Sized(code, 0x1000) / 4096.0f;
+    const u8* shape;
+    s32 advance;
+
+    if (IsRimmed(code) && FindOutline(code, true, &advance, &shape)) {
+        Port_TextLayer_Add(line, shape, x * pixel, y * pixel, stretch * size * pixel, size * pixel, Ink(canvas, 1), 0);
+    }
+    if (!FindOutline(code, false, &advance, &shape)) {
+        return NULL;
+    }
+    return Port_TextLayer_Add(line, shape, x * pixel, y * pixel, stretch * size * pixel, size * pixel, Ink(canvas, 14),
+                              1);
+}
+
+/* How far the ink of a line's first letter reaches past its right end, in outline units. */
+static s32 Overhang(u32 code, s32 advance) {
+    PortRtlOutline outline;
+    const u8* shape;
+    s32 width, x, y, right = 0;
+    u32 i;
+
+    if (!FindOutline(code, IsRimmed(code), &width, &shape)) {
+        return 0;
+    }
+    outline = Port_RtlOutline_Read(shape);
+    for (i = 0; i < outline.pointCount; i++) {
+        Port_RtlOutline_Point(&outline, i, &x, &y);
+        right = x > right ? x : right;
+    }
+    right = Sized(code, right) + 1 - advance - (IsRimmed(code) ? RIM_PIXELS * (s32)Port_RtlOutline_Units() : 0);
+    return right > 0 ? right : 0;
+}
+
+/* The marks that belong to `code`, whose left end is at `x`. */
+static void AddMarks(const Token* token, PortTextLine* line, const WStruct* canvas, u32 code, s32 x, float fit) {
+    const u32 bank = code >> 8;
+    const u32 glyph = code & 0xff;
+    u32 numbers[2 + MARK_LIMIT], anchor = glyph, count = 0, own, number, i;
+    float edge[2] = { 0, 0 }; /* where the last mark above ends, and the last one below */
+    bool used[2] = { false, false };
+    Token ahead = *token;
+
+    if (sFont.extraCount == 0) {
+        return;
+    }
+    if (token->rtlMark0 != 0) {
+        numbers[count++] = token->rtlMark0;
+    }
+    if (token->rtlMark1 != 0) {
+        numbers[count++] = token->rtlMark1;
+    }
+    own = count;
+    for (i = 0; i < MARK_LIMIT && (number = MarkNumber(RtlByte(GetCharacterRaw(&ahead)))) != 0; i++) {
+        numbers[count++] = number;
+    }
+    for (i = 0; i < count; i++) {
+        const u8* extra = &sFont.extras[(numbers[i] - 1) * 4];
+        const u32 below = extra[1] == EXTRA_MARK_BELOW;
+        const u16 first = line->count;
+        PortTextShape* shape;
+        s32 anchorX, anchorY;
+        float shift = 0;
+
+        if (i == own) { /* marks after a ligature belong to its second letter */
+            u32 k;
+            for (k = 0; k < sFont.ligatureCount * 2u; k++) {
+                if (sFont.ligatures[k / 2 * 4 + 2] + (k & 1) == glyph) {
+                    anchor = sFont.glyphCount + k;
+                    used[0] = used[1] = false;
+                    break;
+                }
+            }
+        }
+        if (!Port_RtlOutline_GetAnchor(anchor, below, &anchorX, &anchorY)) {
+            continue;
+        }
+        shape = AddShape(line, canvas, bank << 8 | extra[0], x + Sized(code, anchorX) * fit,
+                         Baseline(code) - Sized(code, anchorY), fit);
+        if (shape == NULL) {
+            continue;
+        }
+        if (used[below]) { /* stack it on the one before */
+            shift = below ? edge[1] + 0.5f - shape->top : edge[0] - 0.5f - shape->bottom;
+        }
+        /* and stay on the line */
+        if (shape->top + shift < 0) {
+            shift = -shape->top;
+        } else if (shape->bottom + shift > TEXT_LINE_HEIGHT) {
+            shift = TEXT_LINE_HEIGHT - shape->bottom;
+        }
+        used[below] = true;
+        edge[below] = below ? shape->bottom + shift : shape->top + shift;
+        for (number = first; number < line->count; number++) {
+            line->shapes[number].y += shift;
+            Port_TextLayer_Bounds(&line->shapes[number]);
+        }
+    }
+}
+
+/* The line under canvas pixel `left`, made if need be. It reaches up to pixel `end`.
+ * A pen that went back writes over what is there, so that is a new line too. */
+static PortTextLine* OpenLine(WStruct* canvas, u32 left, u32 end) {
+    int first;
+    PortTextLine* line = Port_TextLayer_Find(canvas->unk8, left >> 3, &first);
+
+    if (line == NULL || (line->canvasPen != 0xffff && canvas->unk6 < line->canvasPen)) {
+        line = Port_TextLayer_Open(canvas->unk8, left >> 3, (end + 7) >> 3);
+        if (line != NULL) {
+            line->firstColumn = left >> 3;
+        }
+    } else {
+        line->firstColumn = first; /* the game may have copied it elsewhere */
+    }
+    return line;
+}
+
+/* The exact pen. The game moves its own pen to make room for a choice arrow, for instance. */
+static s32 SyncPen(PortTextLine* line, const WStruct* canvas) {
+    const s32 units = Port_RtlOutline_Units();
+
+    if (line->canvasPen == 0xffff) {
+        line->pen = canvas->unk6 * units;
+    } else {
+        line->pen += (canvas->unk6 - line->canvasPen) * units;
+    }
+    line->canvasPen = canvas->unk6;
+    return line->pen;
+}
+
+static u32 MovePen(PortTextLine* line, WStruct* canvas, u32 code, s32 pen) {
+    const u32 old = canvas->unk6;
+    u32 pixels = RoundUp(pen) + (IsRimmed(code) ? 2 * RIM_PIXELS : 0);
+
+    if (pixels > canvas->unk4) {
+        pixels = canvas->unk4;
+    }
+    line->pen = pen;
+    canvas->unk6 = line->canvasPen = pixels;
+    return pixels > old ? pixels - old : 0;
+}
+
+/* The canvas as the original code should see it to draw into the line's art. */
+static u8* BeginArt(PortTextLine* line, WStruct* canvas) {
+    u8* tiles = canvas->unk8;
+    canvas->unk8 = line->art - line->firstColumn * 2 * TEXT_TILE_SIZE;
+    sDrawingArt = true;
+    return tiles;
+}
+
+static void EndArt(WStruct* canvas, u8* tiles) {
+    canvas->unk8 = tiles;
+    sDrawingArt = false;
+}
+
+static s32 FloorDivide(s32 value, s32 by) {
+    return value >= 0 ? value / by : -((by - 1 - value) / by);
+}
+
+/* The original letters bring their own paper, and some canvases are not cleared first. */
+static void FillPaper(PortTextLine* line, const WStruct* canvas, u32 from, u32 end) {
+    const u8 paper = Ink(canvas, 0);
+    u32 x, y;
+
+    for (x = from - line->firstColumn * 8; x < end - line->firstColumn * 8 && x < line->columns * 8u; x++) {
+        for (y = 0; y < TEXT_LINE_HEIGHT; y++) {
+            u8* pair = &line->art[(x >> 3) * 2 * TEXT_TILE_SIZE + y * 4 + ((x & 7) >> 1)];
+            *pair = x & 1 ? (*pair & 0x0f) | paper << 4 : (*pair & 0xf0) | paper;
+        }
+    }
+}
+
+/* Centres a letter in a fixed cell. Returns how much to narrow one that is too wide. */
+static float FitCell(s32 advance, s32 cell, s32* offset) {
+    if (advance > cell) {
+        *offset = 0;
+        return (float)cell / advance;
+    }
+    *offset = (cell - advance) / 2;
+    return 1;
+}
+
+/* Below 1 while a left-to-right line that is too long for its box is drawn. */
+static float sLatinFit = 1;
+
+void Port_RtlText_FitLatin(u32 width, u32 room) {
+    sLatinFit = Port_TextLayer_IsOn() && width > room && room > 1 ? (float)(room - 1) / width : 1;
+}
+
+bool Port_RtlText_DrawSmooth(u32 code, WStruct* canvas, u32* moved) {
+    PortTextLine* line;
+    const u8* shape;
+    s32 advance, pen, offset = 0, width;
+    float stretch = 1;
+    int first;
+    const bool fixed = canvas->unk1 != 0;
+
+    if (sDrawingArt || !Port_TextLayer_IsOn()) {
+        return false;
+    }
+    *moved = 0;
+    if (canvas->unk6 >= canvas->unk4) {
+        return true;
+    }
+    if (!FindOutline(code, false, &advance, &shape)) {
+        u8* tiles = canvas->unk8;
+        line = Port_TextLayer_Find(tiles, canvas->unk6 >> 3, &first);
+        if (line == NULL) {
+            return false; /* plain pixels on a plain canvas */
+        }
+        line = OpenLine(canvas, canvas->unk6, canvas->unk4);
+        if (line == NULL) {
+            return false;
+        }
+        pen = SyncPen(line, canvas);
+        BeginArt(line, canvas);
+        *moved = sub_0805F7DC(code, canvas);
+        EndArt(canvas, tiles);
+        line->pen = pen + *moved * Port_RtlOutline_Units();
+        line->canvasPen = canvas->unk6;
+        Port_TextLayer_Label(line, tiles, line->firstColumn);
+        return true;
+    }
+    line = OpenLine(canvas, canvas->unk6, canvas->unk4);
+    if (line == NULL) {
+        return false;
+    }
+    pen = SyncPen(line, canvas);
+    width = Advance(code, fixed);
+    if (fixed && width != advance) {
+        stretch = FitCell(Sized(code, advance), width, &offset);
+    }
+    stretch *= sLatinFit;
+    offset *= sLatinFit;
+    width *= sLatinFit;
+    if (IsRimmed(code)) {
+        offset += RIM_PIXELS * Port_RtlOutline_Units();
+    }
+    AddShape(line, canvas, code, pen + offset - line->firstColumn * 8 * (s32)Port_RtlOutline_Units(),
+             Baseline(code) + LATIN_DROP * (s32)Port_RtlOutline_Units(), stretch);
+    first = canvas->unk6;
+    *moved = MovePen(line, canvas, code, pen + width);
+    FillPaper(line, canvas, first, canvas->unk6);
+    Port_TextLayer_Label(line, canvas->unk8, line->firstColumn);
+    return true;
+}
+
+/* How much to narrow the line that starts with `code`, so that it fits. Lines
+ * are broken for a name of usual width, and a player can choose a wider one. */
+static float FitLine(const Token* token, u32 code, u32 width, bool fixed) {
+    Token ahead = *token;
+    u32 rest = 0, pixels = 0;
+
+    Port_RtlText_AddWidth(code, fixed, &pixels, &rest);
+    pixels += Port_RtlText_WidthRest(rest) + (GetFontStrWith(&ahead, 0) & 0xffff);
+    return pixels > width + 1 ? (float)width / pixels : 1; /* both parts were rounded up */
+}
+
+static void PlotMirrored(const WStruct* canvas, u32 code, s32 x, s32 left);
+
+/* Port_RtlText_Draw for a line with outlines. */
+static u32 DrawSmoothRtl(Token* token, WStruct* canvas, u32 code, u32 left, u32 width) {
+    const s32 units = Port_RtlOutline_Units();
+    const bool fixed = canvas->unk1 != 0;
+    const CharacterKind kind = Classify(code);
+    PortTextLine* line = OpenLine(canvas, left, left + width);
+    const u8* shape;
+    s32 advance, pen, x, natural, offset = 0, origin;
+    u32 moved;
+    float stretch = 1;
+
+    if (line == NULL) {
+        return 0;
+    }
+    if (line->canvasPen == 0xffff) {
+        const s32 start = (s32)(left + left + width - canvas->unk6) * units;
+        const s32 over =
+            start + Overhang(code, Advance(code, fixed)) - (s32)(line->firstColumn + line->columns) * 8 * units;
+        line->inset = over > 0 ? over : 0;
+        line->fit = FitLine(token, code, left + width - canvas->unk6 - RoundUp(line->inset), fixed);
+    }
+    advance = Advance(code, fixed) * line->fit;
+    pen = SyncPen(line, canvas);
+    /* the advances of a narrowed line are rounded, so allow for less than a pixel */
+    if (token->rtlInRun && pen - line->runStart >= line->runWidth - (line->fit < 1 ? units - 1 : 0)) {
+        token->rtlInRun = 0;
+    }
+    if (!token->rtlInRun && (kind == KIND_DIGIT || kind == KIND_LATIN)) {
+        line->runStart = pen;
+        line->runWidth = RunWidth(token, code, fixed, Advance) * line->fit;
+        token->rtlInRun = 1;
+    }
+    x = (s32)(left + left + width) * units - pen;
+    if (token->rtlInRun) {
+        x += 2 * (pen - line->runStart) - line->runWidth;
+    } else {
+        x -= advance;
+    }
+    x -= line->inset;
+    origin = line->firstColumn * 8 * units;
+    if (x > (s32)left * units - units) { /* the canvas pen rounds up, so allow for a fraction */
+        if (FindOutline(code, false, &natural, &shape)) {
+            if (fixed && natural != advance) {
+                stretch = FitCell(Sized(code, natural), Advance(code, fixed), &offset);
+            }
+            stretch *= line->fit;
+            offset *= line->fit;
+            x += offset - (IsRimmed(code) ? RIM_PIXELS * units : 0);
+            AddShape(line, canvas, code, x - origin, Baseline(code), stretch);
+            if (Port_RtlText_IsShaped(code)) {
+                AddMarks(token, line, canvas, code, x - origin, line->fit);
+            }
+        } else {
+            const u16 oldPen = canvas->unk6;
+            /* The width of outlined text allows for the rim on both sides. An icon after it stays clear of the rim. */
+            const s32 rim = token->unk05 == 1 && line->count != 0 ? 2 * RIM_PIXELS : 0;
+            const s32 pixel = FloorDivide(x + units / 2, units) - rim;
+            u8* tiles = BeginArt(line, canvas);
+            if (code >> 8 == BANK_MIRRORED_ICON) {
+                PlotMirrored(canvas, BANK_ICON << 8 | (code & 0xff), pixel, left);
+            } else if (pixel >= 0) {
+                canvas->unk6 = pixel;
+                sub_0805F7DC(code, canvas);
+            }
+            EndArt(canvas, tiles);
+            canvas->unk6 = oldPen;
+        }
+    }
+    moved = MovePen(line, canvas, code, pen + advance);
+    Port_TextLayer_Label(line, canvas->unk8, line->firstColumn);
+    return moved;
+}
+
+bool Port_RtlText_DrawFitted(const char* text, u32 length, WStruct* canvas) {
+    const u16 width = canvas->unk4;
+    const u8 fixed = canvas->unk1;
+    char copy[32];
+    PortTextLine* line;
+    Token token;
+    u32 code, natural, i;
+    int first;
+    bool rtl;
+
+    if (!Port_TextLayer_IsOn() || length >= sizeof(copy)) {
+        return false;
+    }
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+    InitToken(&token, (uintptr_t)copy);
+    rtl = Port_RtlText_LineIsRtl(&token);
+    {
+        Token measured = token;
+        natural = GetFontStrWith(&measured, 0) & 0xffff;
+    }
+    canvas->unk1 = 0;
+    canvas->unk4 = natural > width ? natural : width;
+    while ((code = Port_RtlText_GetCharacter(&token)) > 1) {
+        if (rtl) {
+            Port_RtlText_Draw(&token, canvas, code, 0, canvas->unk4);
+        } else {
+            sub_0805F7DC(code, canvas);
+        }
+    }
+    canvas->unk4 = width;
+    canvas->unk1 = fixed;
+    line = Port_TextLayer_Find(canvas->unk8, 0, &first);
+    if (line != NULL && natural > width) {
+        for (i = 0; i < line->count; i++) {
+            line->shapes[i].x *= (float)width / natural;
+            line->shapes[i].scaleX *= (float)width / natural;
+            Port_TextLayer_Bounds(&line->shapes[i]);
+        }
+    }
+    return true;
 }
 
 /* ---- drawing ---- */
@@ -676,12 +1157,15 @@ u32 Port_RtlText_Draw(Token* token, WStruct* canvas, u32 code, u32 left, u32 wid
     u32 newPen;
     s32 x;
 
+    if (Port_TextLayer_IsOn()) {
+        return DrawSmoothRtl(token, canvas, code, left, width);
+    }
     if (token->rtlInRun && pen - token->rtlRunStart >= token->rtlRunWidth) {
         token->rtlInRun = 0;
     }
     if (!token->rtlInRun && (kind == KIND_DIGIT || kind == KIND_LATIN)) {
         token->rtlRunStart = pen;
-        token->rtlRunWidth = RunWidth(token, code, fixed);
+        token->rtlRunWidth = RunWidth(token, code, fixed, GlyphWidth);
         token->rtlInRun = 1;
     }
     /* The pen counts from the right edge; inside a run, from the run's left edge. */
@@ -710,15 +1194,56 @@ u32 Port_RtlText_Draw(Token* token, WStruct* canvas, u32 code, u32 left, u32 wid
     return newPen > pen ? newPen - pen : 0;
 }
 
+/* The cursor of a line with outlines, at pixel x of the line. Anything but the arrow removes it. */
+static bool DrawSmoothCursor(u32 code, WStruct* canvas, s32 x, u32 left) {
+    const float units = Port_RtlOutline_Units();
+    const u8* arrow;
+    s32 advance;
+    int first;
+    u32 i, kept = 0;
+    PortTextLine* line = Port_TextLayer_IsOn() ? Port_TextLayer_Find(canvas->unk8, left >> 3, &first) : NULL;
+
+    if (line == NULL) {
+        return false;
+    }
+    if (!Port_RtlOutline_Find(BANK_MIRRORED_ICON << 8 | (ICON_CHOICE_ARROW & 0xff), &advance, &arrow)) {
+        const u16 limit = canvas->unk4;
+        u8* tiles;
+        line->firstColumn = first;
+        tiles = BeginArt(line, canvas);
+        canvas->unk4 = (first + line->columns) * 8;
+        PlotMirrored(canvas, code, x, left);
+        canvas->unk4 = limit;
+        EndArt(canvas, tiles);
+        return true;
+    }
+    x -= first * 8;
+    for (i = 0; i < line->count; i++) {
+        if (line->shapes[i].shape != arrow || line->shapes[i].x != x) {
+            line->shapes[kept++] = line->shapes[i];
+        }
+    }
+    line->count = kept;
+    if ((code & 0xff) == (ICON_CHOICE_ARROW & 0xff)) {
+        Port_TextLayer_Add(line, arrow, x, Port_RtlOutline_Baseline() / units, 1 / units, 1 / units, Ink(canvas, 14),
+                           1);
+    }
+    Port_TextLayer_Label(line, canvas->unk8, first);
+    return true;
+}
+
 void Port_RtlText_DrawChoiceCursor(u32 code, WStruct* canvas, u32 lineWidth) {
     const u16 pen = canvas->unk6;
     const u16 limit = canvas->unk4;
     const s32 left = pen >= lineWidth ? lineWidth : 0;
+    const s32 x = left + (s32)lineWidth - (pen - left) - 8;
 
-    /* The limit belongs to the last line printed; the choice may be on the other one. */
-    canvas->unk4 = left + lineWidth;
-    PlotMirrored(canvas, code, left + (s32)lineWidth - (pen - left) - 8, left);
-    canvas->unk4 = limit;
+    if (!DrawSmoothCursor(code, canvas, x, left)) {
+        /* The limit belongs to the last line printed; the choice may be on the other one. */
+        canvas->unk4 = left + lineWidth;
+        PlotMirrored(canvas, code, x, left);
+        canvas->unk4 = limit;
+    }
     canvas->unk6 = pen + 8;
 }
 
