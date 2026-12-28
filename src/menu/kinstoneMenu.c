@@ -26,6 +26,11 @@
 #include "ui.h"
 #include "affine.h"
 #include "fade.h"
+#ifdef PC_PORT
+#include "port_rtl_name.h"
+#include "port_rtl_text.h"
+#include <string.h>
+#endif
 
 extern u32 sub_08000E44(u32);
 extern void sub_080A3B74(void);
@@ -692,7 +697,11 @@ u32 KinstoneMenu_080A4494(void) {
         psVar1->charColor = 0;
         psVar1->bgColor = 5;
         psVar1->unk1 = 0;
+#ifdef PC_PORT
+        sub_080A44E0(psVar1, (u8*)Port_RtlName_GetText(gSave.name), 0x80);
+#else
         sub_080A44E0(psVar1, gSave.name, 0x80);
+#endif
         multiVal = GetFuserIdAndFuserTextId(gFuseInfo.entity);
         fuserTextId = (u8*)multiVal.HALF_U.HI;
         ret = sub_080A44E0(psVar1, fuserTextId, 0xa0);
@@ -709,6 +718,25 @@ u32 sub_080A44E0(WStruct* param_1, u8* param_2, u32 param_3) {
     param_1->unk4 = 0x60;
     size = 0x300;
     MemClear(param_1->unk8, size);
+#ifdef PC_PORT
+    /* Outlined letters vary in width, and the box of the player's name does not. */
+    param_1->unk4 = 6 * 8;
+    if (param_3 == 0x80 && Port_RtlText_DrawFitted((const char*)param_2, strlen((const char*)param_2), param_1)) {
+        MemCopy(param_1->unk8, (void*)(param_3 * 0x20 + 0x6010000), size);
+        return param_1->unk6;
+    }
+    param_1->unk4 = 0x60;
+    /* The box is at least as wide; a short right-to-left name starts at its right side. */
+    if (param_3 != 0x80 && Port_RtlText_StringIsRtl((u32)(uintptr_t)param_2)) {
+        Token token;
+        u32 width;
+        InitToken(&token, (uintptr_t)param_2);
+        width = GetFontStrWith(&token, 0);
+        if (width < 6 * 8) {
+            param_1->unk6 = 6 * 8 - width;
+        }
+    }
+#endif
     uVar1 = sub_0805F76C((uintptr_t)param_2, param_1);
     MemCopy(param_1->unk8, (void*)(param_3 * 0x20 + 0x6010000), size);
     return uVar1;

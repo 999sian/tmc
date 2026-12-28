@@ -29,6 +29,7 @@
 #ifdef PC_PORT
 #include "port_ppu.h"
 #include "port_rtl_text.h"
+#include "port_rtl_name.h"
 #include "port_runtime_config.h"
 #include "port_tts.h"
 #endif
@@ -1029,6 +1030,9 @@ void sub_0805070C(void) {
             MemClear(var0->unk8, 0x200);
             name = &gFileSelectState.saves[i].name[0];
 #ifdef PC_PORT
+            if (Port_RtlName_DrawSlot(var0, i, (const u8*)name)) {
+                continue;
+            }
             /* The name entry screen counts on letters of 8 pixels. */
             if (gUI.lastState == STATE_NEW || !Port_RtlText_DrawFitted(name, FILENAME_LENGTH, var0))
 #endif
@@ -1870,6 +1874,9 @@ void sub_08051090(void) {
     sub_08050790();
     sub_0805070C();
     sub_08051458();
+#ifdef PC_PORT
+    Port_RtlName_Open(); /* draws a translation's keys over the page */
+#endif
     gScreen.bg1.yOffset = 0xff;
     gScreen.bg2.yOffset = 0xff;
     SetMenuType(1);
@@ -1904,6 +1911,12 @@ void sub_080610B8(void) {
     if (gFileSelectState.isTransitioning != 0) {
         return;
     }
+#ifdef PC_PORT
+    if (Port_RtlName_HasKeys()) {
+        Port_RtlName_HandleInput();
+        return;
+    }
+#endif
     uVar7 = 0;
     switch (gInput.newKeys) {
         default:

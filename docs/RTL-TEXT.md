@@ -10,6 +10,8 @@ The feature is data driven. A translation patch switches it on by placing a smal
 2. A font block with the letters of the script.
 3. A 16-byte marker that ends exactly where the string table starts.
 
+It can also bring keys for the name entry screen, see below.
+
 The patch must stay data only. The ARM code in the ROM is not executed.
 
 All numbers are little endian. Addresses are GBA addresses (`0x08000000` and up).
@@ -167,6 +169,45 @@ A picture is only replaced while all of its tiles are in sprite memory exactly a
 - Lines that the game centres stay centred. Other lines start at the right side of their box.
 - Choices run from right to left, and the left and right keys follow them.
 
+## Name entry keys
+
+A patch can bring its own keys for the name entry screen, so that players write their name in the script of the translation. Without them the original screen is used and names are drawn as before.
+
+The keys have a second 16-byte marker, directly in front of the `PICORTL` one:
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 8 | `PICOKEY` and the version byte `01` |
+| 8 | 4 | Address of the key block |
+| 12 | 4 | Size of the key block |
+
+The key block starts with a header of 16 bytes:
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 8 | `RTLKEYS` and the version byte `01` |
+| 8 | 1 | Number of pages, 2 or 3 |
+| 9 | 1 | Picture of the end button |
+| 10 | 6 | Reserved, 0 |
+
+The pages follow without gaps:
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 1 | 1 if the page is right-to-left, otherwise 0 |
+| 1 | 1 | Number of columns |
+| 2 | 1 | Distance between columns in pixels, at least 8. All columns together take at most 208. |
+| 3 | 1 | Picture of the page's tab |
+| 4 | 1 | Picture of the erase button while this page is open |
+| 5 | 3 | Reserved, 0 |
+| 8 | 5 x columns | One code per key in screen order: left to right, then top to bottom. 0 leaves a gap. |
+
+A key is a letter, symbol or mark of the script, or an ASCII character. The space is drawn as an open box. The pictures are frames 12 to 17 of sprite 325: the four tabs of the original (12 and 13 are only used by the Japanese game), erase and end. A patch can redraw them.
+
+The first page is open at first, with the cursor on its first key: at the right end if the page is right-to-left. The L and R buttons go to the tab on the left and on the right.
+
+A name is still 6 bytes in the save file, in reading order. A name with a letter of the script is a right-to-left line: it starts at the right side of the file slot, and other letters and numbers in it keep their own direction. Any other name looks as it always did. Accented Latin letters share their codes with the script, so names that use them change their look while such a patch is active.
+
 ## Tests
 
-`python3 tools/rtl_text_regression_test.py` runs the text code on a made-up font. It needs no ROM. It also covers the outlines and pictures, up to the finished frame.
+`python3 tools/rtl_text_regression_test.py` runs the text code on a made-up font, and `python3 tools/rtl_name_regression_test.py` the name entry keys on a made-up keyboard. They need no ROM. It also covers the outlines and pictures, up to the finished frame.

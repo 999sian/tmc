@@ -245,6 +245,18 @@ bool Port_RtlText_IsActive(void) {
     return sFont.active;
 }
 
+const u8* Port_RtlText_GetMarker(void) {
+    return Port_RtlText_IsActive() ? (const u8*)sFont.table - MARKER_SIZE : NULL;
+}
+
+bool Port_RtlText_IsScriptCode(u32 byte) {
+    return byte >= sFont.firstLetter && byte < sFont.firstLetter + CodeCount();
+}
+
+u8 Port_RtlText_GetLineMark(void) {
+    return sFont.lineMark;
+}
+
 /* ---- reading ---- */
 
 /* The byte behind a character that belongs to the patch's font, or 0. */

@@ -879,6 +879,7 @@ target("tmc_pc")
     add_files("port/port_text_layer_frame.c")
     add_files("port/port_text_pictures.c")
     add_files("port/port_text_layer_draw.cpp")
+    add_files("port/port_rtl_name.c")    -- Names and name entry in right-to-left scripts
     add_files("port/port_rtl_text.c")    -- Right-to-left text for translations that ask for it (docs/RTL-TEXT.md)
     add_files("port/port_text_render.c") -- Text rendering (UnpackTextNibbles, glyph pixel writers)
     add_files("port/port_gameplay_stubs.c") -- Ported gameplay helpers from ASM (tile interaction, ice movement, SFX queue)

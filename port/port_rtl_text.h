@@ -21,6 +21,13 @@ void Port_RtlText_Reset(void);
 /* True when the current language's string table carries a valid marker. */
 bool Port_RtlText_IsActive(void);
 
+/* The active table's 16-byte marker, or NULL. Other data that belongs to the
+ * table can put its own marker right before it. */
+const u8* Port_RtlText_GetMarker(void);
+/* True for the bytes that stand for the patch's letters, symbols and marks. */
+bool Port_RtlText_IsScriptCode(u32 byte);
+u8 Port_RtlText_GetLineMark(void);
+
 /* GetCharacter with shaping. Only valid while active. */
 u32 Port_RtlText_GetCharacter(Token* token);
 
