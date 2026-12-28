@@ -29,10 +29,14 @@ static u32 sLastSerial;
 static u32 sFrame;
 static bool sAvailable;
 
+extern u8 gTextGfxBuffer[0xD00];
+
 void Port_TextLayer_SetAvailable(bool available) {
     sAvailable = available;
     if (!available && sLines != NULL) {
         Port_TextLayer_Flatten(gVram, sizeof(gVram));
+        /* An open dialogue goes on in its canvas, with pixels from now on. */
+        Port_TextLayer_Flatten(gTextGfxBuffer, sizeof(gTextGfxBuffer));
     }
 }
 

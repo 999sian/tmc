@@ -44,6 +44,7 @@ enum {
     BANK_RTL_OUTLINED,
     BANK_MIRRORED_ICON,
     ICON_CHOICE_ARROW = 0x301,
+    COMMAND_FIXED_WIDTH = 0xb,
     COMMAND_CHOICE = 0xc,
 };
 
@@ -299,25 +300,62 @@ static const u8* FindLigature(u32 first, u32 second) {
     return NULL;
 }
 
+/* The next mark of the letter just read from `ahead`, or 0. Commands in between
+ * print nothing. After a ligature that was split by a command, the marks start
+ * behind its second letter, which is still to come. */
+static u32 NextMark(Token* ahead) {
+    u32 i;
+
+    for (i = 0; i < SCAN_LIMIT; i++) {
+        const u32 code = GetCharacterRaw(ahead);
+        const u32 mark = MarkNumber(RtlByte(code));
+        if (code < 2) { /* end of text or line */
+            return 0;
+        }
+        if (IsSilentCommand(code) || (mark != 0 && ahead->rtlSkip)) {
+            continue;
+        }
+        if (mark != 0 || !ahead->rtlSkip) {
+            return mark;
+        }
+        ahead->rtlSkip = 0;
+    }
+    return 0;
+}
+
 static u32 ShapeLetter(Token* token, u32 byte) {
     const u32 join = LetterJoin(byte);
     const u32 joinedToPrevious = join != JOIN_NONE && token->rtlJoin;
-    u32 glyph, next, mark, i;
+    u32 glyph, code, next, mark, i, markCount = 0;
     u32 marks[2] = { 0, 0 };
+    bool split = false;
     const u8* ligature;
     Token ahead = *token;
 
-    /* A mark on the first letter does not break a ligature. */
-    next = RtlByte(GetCharacterRaw(&ahead));
-    for (i = 0; i < MARK_LIMIT && (mark = MarkNumber(next)) != 0; i++) {
-        if (i < ARRAY_COUNT(marks)) {
-            marks[i] = mark;
+    /* A mark on the first letter does not break a ligature, and neither does a command. */
+    for (i = 0; i < SCAN_LIMIT && markCount <= MARK_LIMIT; i++) {
+        code = GetCharacterRaw(&ahead);
+        if (IsSilentCommand(code)) {
+            split = true;
+            continue;
         }
-        next = RtlByte(GetCharacterRaw(&ahead));
+        mark = MarkNumber(RtlByte(code));
+        if (mark == 0) {
+            break;
+        }
+        if (markCount < ARRAY_COUNT(marks)) {
+            marks[markCount] = mark;
+        }
+        markCount++;
     }
+    next = RtlByte(code);
     ligature = next != 0 ? FindLigature(byte, next) : NULL;
     if (ligature != NULL) {
-        *token = ahead;
+        if (split) { /* the command still has to be read; the second letter is left out then */
+            token->rtlSkip = 1;
+        } else {
+            *token = ahead;
+        }
         token->rtlMark0 = marks[0];
         token->rtlMark1 = marks[1];
         token->rtlJoin = LetterJoin(next) == JOIN_BOTH;
@@ -326,7 +364,6 @@ static u32 ShapeLetter(Token* token, u32 byte) {
 
     glyph = sFont.letters[(byte - sFont.firstLetter) * 2] + joinedToPrevious;
     if (join == JOIN_BOTH) {
-        u32 code;
         ahead = *token;
         code = GetCharacterRaw(&ahead);
         for (i = 0; i < SCAN_LIMIT && (IsSilentCommand(code) || MarkNumber(RtlByte(code)) != 0); i++) {
@@ -349,6 +386,7 @@ u32 Port_RtlText_GetCharacter(Token* token) {
             token->rtl = 0;
             token->rtlJoin = 0;
             token->rtlInRun = 0;
+            token->rtlSkip = 0;
             return code;
         }
         if (code < 0x100) {
@@ -358,6 +396,10 @@ u32 Port_RtlText_GetCharacter(Token* token) {
             return code;
         }
         byte = RtlByte(code);
+        if (token->rtlSkip && IsLetterByte(byte)) {
+            token->rtlSkip = 0;
+            continue;
+        }
         if (byte == sFont.lineMark) {
             token->rtl = 1;
             token->extended = 0;
@@ -418,6 +460,26 @@ bool Port_RtlText_StringIsRtl(u32 textIndex) {
         }
     }
     return false;
+}
+
+bool Port_RtlText_ChoiceIsRtl(u32 textIndex) {
+    Token token;
+    u32 code, i;
+    bool rtl;
+
+    if (!Port_RtlText_IsActive()) {
+        return false;
+    }
+    InitToken(&token, textIndex);
+    rtl = Port_RtlText_LineIsRtl(&token);
+    for (i = 0; i < SCAN_LIMIT && (code = Port_RtlText_GetCharacter(&token)) != 0; i++) {
+        if (code == 1) {
+            rtl = Port_RtlText_LineIsRtl(&token);
+        } else if (code == ICON_CHOICE_ARROW || code == (BANK_MIRRORED_ICON << 8 | (ICON_CHOICE_ARROW & 0xff))) {
+            return rtl;
+        }
+    }
+    return Port_RtlText_StringIsRtl(textIndex); /* no arrow is shown */
 }
 
 /* ---- measuring ---- */
@@ -702,7 +764,7 @@ static void AddMarks(const Token* token, PortTextLine* line, const WStruct* canv
         numbers[count++] = token->rtlMark1;
     }
     own = count;
-    for (i = 0; i < MARK_LIMIT && (number = MarkNumber(RtlByte(GetCharacterRaw(&ahead)))) != 0; i++) {
+    for (i = 0; i < MARK_LIMIT && (number = NextMark(&ahead)) != 0; i++) {
         numbers[count++] = number;
     }
     for (i = 0; i < count; i++) {
@@ -896,18 +958,37 @@ bool Port_RtlText_DrawSmooth(u32 code, WStruct* canvas, u32* moved) {
     return true;
 }
 
+/* Width of what is left of the line, in pixels. Unlike GetFontStrWith it can
+ * start inside text of a fixed width. */
+static u32 RestWidth(const Token* token, bool fixed) {
+    Token ahead = *token;
+    u32 rest = 0, pixels = 0, code, i;
+
+    for (i = 0; i < SCAN_LIMIT && (code = Port_RtlText_GetCharacter(&ahead)) > 1; i++) {
+        if (code == COMMAND_FIXED_WIDTH) {
+            fixed = ahead.param != 0;
+        } else if (code == COMMAND_CHOICE) {
+            pixels += 8;
+        } else if (code >= 0x100) {
+            Port_RtlText_AddWidth(code, fixed, &pixels, &rest);
+        }
+    }
+    return pixels + Port_RtlText_WidthRest(rest);
+}
+
 /* How much to narrow the line that starts with `code`, so that it fits. Lines
  * are broken for a name of usual width, and a player can choose a wider one. */
 static float FitLine(const Token* token, u32 code, u32 width, bool fixed) {
-    Token ahead = *token;
     u32 rest = 0, pixels = 0;
 
     Port_RtlText_AddWidth(code, fixed, &pixels, &rest);
-    pixels += Port_RtlText_WidthRest(rest) + (GetFontStrWith(&ahead, 0) & 0xffff);
+    pixels += Port_RtlText_WidthRest(rest) + RestWidth(token, fixed);
     return pixels > width + 1 ? (float)width / pixels : 1; /* both parts were rounded up */
 }
 
 static void PlotMirrored(const WStruct* canvas, u32 code, s32 x, s32 left);
+static void PlotGlyph(const WStruct* canvas, u32 code, s32 x, s32 rowOffset, s32 left);
+static void PlotMarks(const Token* token, const WStruct* canvas, u32 code, s32 x, s32 left);
 
 /* Port_RtlText_Draw for a line with outlines. */
 static u32 DrawSmoothRtl(Token* token, WStruct* canvas, u32 code, u32 left, u32 width) {
@@ -965,10 +1046,14 @@ static u32 DrawSmoothRtl(Token* token, WStruct* canvas, u32 code, u32 left, u32 
             const u16 oldPen = canvas->unk6;
             /* The width of outlined text allows for the rim on both sides. An icon after it stays clear of the rim. */
             const s32 rim = token->unk05 == 1 && line->count != 0 ? 2 * RIM_PIXELS : 0;
-            const s32 pixel = FloorDivide(x + units / 2, units) - rim;
+            const s32 nearest = FloorDivide(x + units / 2, units);
+            const s32 pixel = nearest - rim;
             u8* tiles = BeginArt(line, canvas);
             if (code >> 8 == BANK_MIRRORED_ICON) {
                 PlotMirrored(canvas, BANK_ICON << 8 | (code & 0xff), pixel, left);
+            } else if (Port_RtlText_IsShaped(code)) {
+                PlotGlyph(canvas, code, nearest - (IsRimmed(code) ? RIM_PIXELS : 0), 0, left);
+                PlotMarks(token, canvas, code, nearest - (IsRimmed(code) ? RIM_PIXELS : 0), left);
             } else if (pixel >= 0) {
                 canvas->unk6 = pixel;
                 sub_0805F7DC(code, canvas);
@@ -1138,7 +1223,7 @@ static void PlotMarks(const Token* token, const WStruct* canvas, u32 code, s32 x
         }
     }
     ahead = *token;
-    for (i = 0; i < MARK_LIMIT && (number = MarkNumber(RtlByte(GetCharacterRaw(&ahead)))) != 0; i++) {
+    for (i = 0; i < MARK_LIMIT && (number = NextMark(&ahead)) != 0; i++) {
         PlotMark(canvas, bank, number, &place, x, left);
     }
 }
@@ -1159,6 +1244,19 @@ static void PlotMirrored(const WStruct* canvas, u32 code, s32 x, s32 left) {
             sub_080026C4(&pixels[column], canvas->unk8, colors, x);
         }
     }
+}
+
+u32 Port_RtlText_DrawShaped(u32 code, WStruct* canvas) {
+    const u32 pen = canvas->unk6;
+    const u32 end = pen + Port_RtlText_ShapedWidth(code);
+
+    if (code >> 8 == BANK_MIRRORED_ICON) {
+        PlotMirrored(canvas, BANK_ICON << 8 | (code & 0xff), pen, 0);
+    } else {
+        PlotGlyph(canvas, code, pen, 0, 0);
+    }
+    canvas->unk6 = end < canvas->unk4 ? end : canvas->unk4;
+    return canvas->unk6 - pen;
 }
 
 u32 Port_RtlText_Draw(Token* token, WStruct* canvas, u32 code, u32 left, u32 width) {
@@ -1311,7 +1409,7 @@ bool Port_RtlText_AppendUtf8(const Token* token, char* text, size_t capacity, si
     size += EncodeMark(utf8 + size, token->rtlMark0);
     size += EncodeMark(utf8 + size, token->rtlMark1);
     size += EncodeUtf8(utf8 + size, Read16(codepoints + 2));
-    for (i = 0; i < MARK_LIMIT && (number = MarkNumber(RtlByte(GetCharacterRaw(&ahead)))) != 0; i++) {
+    for (i = 0; i < MARK_LIMIT && (number = NextMark(&ahead)) != 0; i++) {
         size += EncodeMark(utf8 + size, number);
     }
     if (*length >= capacity || size >= capacity - *length) {

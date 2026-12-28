@@ -1112,7 +1112,7 @@ void sub_080A5AF4(void) {
 /* The two answers sit side by side on one line of text, so they swap places in
  * a right-to-left translation. */
 #define SLEEP_PROMPT_KEYS \
-    (Port_RtlText_StringIsRtl(TEXT_SLEEP_PROMPT) ? Port_RtlText_MirrorKeys(gInput.newKeys) : gInput.newKeys)
+    (Port_RtlText_ChoiceIsRtl(TEXT_SLEEP_PROMPT) ? Port_RtlText_MirrorKeys(gInput.newKeys) : gInput.newKeys)
 #define TEXT_SLEEP_PROMPT 13 /* sPopupOptions[2] in gameUtils.c */
 #else
 #define SLEEP_PROMPT_KEYS gInput.newKeys

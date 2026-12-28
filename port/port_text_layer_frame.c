@@ -22,6 +22,8 @@ enum {
     PLACE_INKS = 16, /* colours in one place */
     PLACE_PAINTS = 24,
     PLACE_LIMIT = 250, /* numbers fit a byte, with 0 for none */
+    PLACE_NONE = -1,
+    PLACE_CROWDED = -2, /* more colours or paints than a place can have */
     SPAN_LIMIT = 0x6000,
     PATCH_LIMIT = 0x2000,
     SET_LIMIT = 8,
@@ -173,6 +175,9 @@ bool Port_TextLayer_BeginFrame(void) {
     uint32_t tile;
 
     Port_TextLayer_NextFrame();
+    if (sFrame != NULL) {
+        sFrame->patchCount = 0; /* before the check below, which can free the shapes they point to */
+    }
     if (!Port_TextLayer_HasLines() && !(Port_TextLayer_IsOn() && Port_TextPictures_Any())) {
         return false;
     }
@@ -183,7 +188,6 @@ bool Port_TextLayer_BeginFrame(void) {
         }
     }
     Port_TextLayer_EndFrame();
-    sFrame->patchCount = 0;
     virtuappu_mode1_get_bound_gba_memory(&sFrame->real);
     FindCells();
     if (sFrame->cellCount == 0) {
@@ -208,44 +212,68 @@ void Port_TextLayer_EndFrame(void) {
 }
 
 size_t Port_TextLayer_GetPatches(const PortTextPatch** patches) {
-    *patches = sFrame != NULL ? sFrame->patches : NULL;
+    if (patches != NULL) {
+        *patches = sFrame != NULL ? sFrame->patches : NULL;
+    }
     return sFrame != NULL ? sFrame->patchCount : 0;
 }
 
 /* ---- places on the screen ---- */
 
-static void AddRowInk(Place* place, int row, uint8_t ink) {
+static bool AddRowInk(Place* place, int row, uint8_t ink) {
     int i;
-    if (row < 0 || row >= TEXT_ROWS) {
-        return;
-    }
     for (i = 0; i < place->rowCount[row]; i++) {
         if (place->rowInks[row][i] == ink) {
-            return;
+            return true;
         }
     }
-    if (i < ROW_INKS) {
-        place->rowInks[row][i] = ink;
-        place->rowCount[row]++;
-        place->inkMask |= 1u << ink;
+    if (i == ROW_INKS) {
+        return false;
     }
+    place->rowInks[row][i] = ink;
+    place->rowCount[row]++;
+    place->inkMask |= 1u << ink;
+    return true;
 }
 
-static void FindInks(Place* place) {
+/* The different paints of a place. Returns how many, or -1 if there are too many. */
+static int FindPaints(const Place* place, Paint* paints) {
+    int count = 0, i, k;
+    for (i = 0; i < place->count; i++) {
+        const PortTextShape* shape = &place->shapes[i];
+        for (k = 0; k < count && (paints[k].ink != shape->ink || paints[k].layer != shape->layer ||
+                                  paints[k].rowInks != shape->rowInks);
+             k++) {}
+        if (k < count) {
+            continue;
+        }
+        if (count == PLACE_PAINTS) {
+            return -1;
+        }
+        paints[count++] = (Paint){ .rowInks = shape->rowInks, .ink = shape->ink, .layer = shape->layer };
+    }
+    return count;
+}
+
+/* Returns false if one row has too many colours. */
+static bool FindInks(Place* place) {
     int i, row;
     for (i = 0; i < place->count; i++) {
         const PortTextShape* shape = &place->shapes[i];
         /* one row more on either side for the soft edge */
         for (row = (int)shape->top - 1; row <= (int)shape->bottom + 1; row++) {
-            if (row >= 0 && row < TEXT_ROWS) {
-                AddRowInk(place, row, shape->rowInks != NULL ? shape->rowInks[row] : shape->ink);
+            if (row >= 0 && row < TEXT_ROWS &&
+                !AddRowInk(place, row, shape->rowInks != NULL ? shape->rowInks[row] : shape->ink)) {
+                return false;
             }
         }
     }
+    return true;
 }
 
 static int FindPlace(const Cell* cell, int x, int y, int layer, int bank) {
     static uint32_t last;
+    Paint paints[PLACE_PAINTS];
     Place* place;
     uint32_t i, n;
 
@@ -259,8 +287,7 @@ static int FindPlace(const Cell* cell, int x, int y, int layer, int bank) {
         }
     }
     if (sFrame->placeCount == PLACE_LIMIT) {
-        sFrame->overflow = true;
-        return -1;
+        return PLACE_NONE;
     }
     place = &sFrame->places[sFrame->placeCount];
     memset(place, 0, sizeof(*place));
@@ -271,7 +298,9 @@ static int FindPlace(const Cell* cell, int x, int y, int layer, int bank) {
     place->layer = layer;
     place->bank = bank;
     place->left = place->top = INT16_MAX;
-    FindInks(place);
+    if (!FindInks(place) || FindPaints(place, paints) < 0) {
+        return PLACE_CROWDED;
+    }
     last = sFrame->placeCount;
     return sFrame->placeCount++;
 }
@@ -287,7 +316,11 @@ static void AddSpan(uint32_t tile, int x, int y, int width, int tileX, int tileY
         return;
     }
     index = FindPlace(cell, x - tileX - cell->x, y - tileY - cell->y, layer, bank);
-    if (index < 0 || sFrame->spanCount == SPAN_LIMIT) {
+    if (index == PLACE_CROWDED) {
+        MakePlain(tile);
+        return;
+    }
+    if (index == PLACE_NONE || sFrame->spanCount == SPAN_LIMIT) {
         sFrame->overflow = true;
         return;
     }
@@ -714,21 +747,12 @@ static void AddPatches(const Place* place, const Paint* paint, const InkColor* c
 static void AddPlace(const Place* place) {
     InkColor colors[16] = { { COLOR_NONE, 0 } };
     Paint paints[PLACE_PAINTS];
-    uint32_t paintCount = 0, i, k;
-    int layer;
+    const int paintCount = FindPaints(place, paints);
+    int i, k, layer;
 
     for (i = 0; i < 16; i++) {
         if (place->inkMask >> i & 1) {
             colors[i] = SolveInk(place, i);
-        }
-    }
-    for (i = 0; i < place->count; i++) {
-        const PortTextShape* shape = &place->shapes[i];
-        for (k = 0; k < paintCount && (paints[k].ink != shape->ink || paints[k].layer != shape->layer ||
-                                       paints[k].rowInks != shape->rowInks);
-             k++) {}
-        if (k == paintCount && k < PLACE_PAINTS) {
-            paints[paintCount++] = (Paint){ .rowInks = shape->rowInks, .ink = shape->ink, .layer = shape->layer };
         }
     }
     for (layer = 0; layer < TEXT_LAYERS; layer++) {

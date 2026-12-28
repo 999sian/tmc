@@ -1545,7 +1545,7 @@ extern "C" bool Port_ImGui_Render(void) {
                 !Port_PPU_LcdPersistenceEnabled())
                 Port_MenuBackground_Render(stage[0], stage[1], stage[2], stage[3],
                                            frame[0], frame[1], frame[2], frame[3]);
-            if (Port_Config_GetHdDialogue() && !Port_TextLayer_IsOn() && !Port_TextLayer_HasLines())
+            if (Port_Config_GetHdDialogue() && !Port_TextLayer_IsOn() && Port_TextLayer_GetPatches(NULL) == 0)
                 Port_HDText_Draw(pixels, width, 160, pitch, frame[0], frame[1], frame[2], frame[3]);
         }
     }

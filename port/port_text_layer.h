@@ -147,6 +147,7 @@ bool Port_TextLayer_BeginFrame(void);
 /* Leaves the frame without letters in virtuappu_frame_buffer and prepares the
  * patches. `correct` is applied to their colours; it may be NULL. */
 void Port_TextLayer_Render(void (*correct)(uint32_t* colors, int count));
+/* How much outlined text the last frame shows. `patches` may be NULL. */
 size_t Port_TextLayer_GetPatches(const PortTextPatch** patches);
 /* Give the PPU its real video memory back. */
 void Port_TextLayer_EndFrame(void);

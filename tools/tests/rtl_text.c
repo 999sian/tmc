@@ -25,7 +25,7 @@ enum { G_DUAL = 0, G_RIGHT = 4, G_ALONE = 6, G_SYMBOL, G_LIGATURE, G_STROKE = 10
 u32 GetCharacter(Token*);
 u32 ShowTextBox(uintptr_t, const Font*);
 
-u8 gEwram[0x40000], gVram[0x18000], gIwram[0x8000], gIoMem[0x400];
+u8 gEwram[0x40000], gVram[0x18000], gIwram[0x8000], gIoMem[0x400], gTextGfxBuffer[0xd00];
 u16 gBgPltt[256], gObjPltt[256], gOamMem[0x200];
 u8* gRomData;
 u32 gRomSize = ROM_SIZE;
@@ -50,7 +50,9 @@ void Port_DecodeFontGBA(const void* data, Font* font) {
     (void)data, (void)font;
 }
 void* port_resolve_addr(uintptr_t address) {
-    return address < 0x10000000u ? gba_TryMemPtr((u32)address) : (void*)address;
+    /* Static data of a program that is not position independent has low addresses too. */
+    void* memory = address < 0x10000000u ? gba_TryMemPtr((u32)address) : NULL;
+    return memory != NULL ? memory : (void*)address;
 }
 void LoadResourceAsync(const void* src, void* dest, u32 size) {
     memcpy(dest, src, size);
@@ -193,6 +195,11 @@ static void CheckShaping(void) {
     EXPECT("\x80\xa0\xa5\xa0", SHAPED(2), SHAPED(1));
     EXPECT("\x80\xa0\xa5\xa1\xa5", SHAPED(G_LIGATURE));
     EXPECT("\x80\xa5\xa5\xa2", SHAPED(G_ALONE));
+    /* so do marks and ligatures; the second letter is left out when its turn comes */
+    EXPECT("\x80\xa0\x02\x01\xa5\xa0", SHAPED(2), 7, SHAPED(1));
+    EXPECT("\x80\xa0\x02\x01\xa1\xa0", SHAPED(G_LIGATURE), 7, SHAPED(0));
+    EXPECT("\x80\xa0\xa0\xa5\x02\x01\xa5\x02\x02\xa1\xa5\xa1", SHAPED(2), SHAPED(G_LIGATURE + 1), 7, 7, SHAPED(G_RIGHT));
+    EXPECT("\x80\xa0\x02\x01\n\xa1", SHAPED(0), 7, 1, SHAPED(G_RIGHT));
     /* brackets turn round on a right-to-left line only */
     EXPECT("\x80(\xa2)\n(", 0x129, SHAPED(G_ALONE), 0x128, 1, 0x128);
     assert(Port_RtlText_MirrorKeys(DPAD_LEFT | A_BUTTON) == (DPAD_RIGHT | A_BUTTON));
@@ -210,6 +217,22 @@ static void CheckDirection(void) {
     assert(IsRtl("\x0f\x1a\x80\xa0\x0f\x1a") && IsRtl("\x0f\x1a \xa0") && IsRtl("12. \xa0"));
     assert(!IsRtl("A \xa0") && !IsRtl("\x0f\x1a" "A\x0f\x1a") && !IsRtl("12") && !IsRtl(""));
     assert(!IsRtl("\x0f\x1a\n\x80\xa0")); /* only this line counts */
+}
+
+/* Side by side answers: the line with the arrow decides, not the question. */
+static bool ChoiceIsRtl(const char* text) {
+    char* string = (char*)gRomData + TABLE + 4 + STRING;
+    strcpy(string, text);
+    const bool rtl = Port_RtlText_ChoiceIsRtl(1);
+    strcpy(string, "x");
+    return rtl;
+}
+
+static void CheckChoice(void) {
+    assert(ChoiceIsRtl("\x80\xa0\n\n\x80\x0f\x01 \xa0  \x0f\x02 \xa1\n\nA"));
+    assert(ChoiceIsRtl("A\n\x0f\x01 \xa0  \x0f\x02 \xa1"));
+    assert(!ChoiceIsRtl("\x80\xa0\n\n\x0f\x01 A  \x0f\x02 B\n\n\x80\xa0"));
+    assert(ChoiceIsRtl("\x80\xa0\nA") && !ChoiceIsRtl("A\nB"));
 }
 
 static u32 Pixel(int x, int y) {
@@ -248,6 +271,12 @@ static void CheckDrawing(void) {
     CheckBar(64, 4, G_ALONE);
     assert(Pixel(50, 0) == 14 && Pixel(59, 0) == 14 && Pixel(49, 0) != 14);
     CheckBar(50, 4, G_ALONE);
+    Draw("\x80\xa2\x02\x01\xa5\xa2"); /* nor does a colour change take it off its letter */
+    CheckBar(60, 4, G_ALONE);
+    assert(Pixel(61, 5) == G_MARK + 1 && Pixel(62, 5) == G_MARK + 1);
+    Draw("A\xa2"); /* a line that starts in Latin keeps its order, with the script's own glyphs */
+    assert(Pixel(4, 0) == 14 && Pixel(5, 0) == 0);
+    CheckBar(9, 4, G_ALONE);
     Draw("\x0f\x1a\x80\xa1\xa2"); /* an icon before the text comes first: at the right edge */
     CheckBar(59, 5, G_RIGHT);
     CheckBar(54, 4, G_ALONE);
@@ -261,6 +290,11 @@ static void CheckSpeech(void) {
     u32 code = GetCharacter(&token);
     assert(Port_RtlText_AppendUtf8(&token, text, sizeof(text), &length, code));
     assert(strcmp(text, "\xd9\x89\xd9\x8c\xd9\xa1\xd9\x8c") == 0); /* letter, mark, letter, mark */
+    length = 0;
+    InitToken(&token, (uintptr_t)"\x80\xa0\xa5\x02\x01\xa1\x02\x02\xa5"); /* the same with colours */
+    code = GetCharacter(&token);
+    assert(Port_RtlText_AppendUtf8(&token, text, sizeof(text), &length, code));
+    assert(strcmp(text, "\xd9\x89\xd9\x8c\xd9\xa1\xd9\x8c") == 0);
     length = 0;
     assert(!Port_RtlText_AppendUtf8(&token, text, 8, &length, code) && length == 0);
 }
@@ -339,6 +373,20 @@ static void CheckLayout(void) {
     assert(line->shapes[15].right < 64.5f && line->shapes[15].x > 58 && line->shapes[15].x < 60);
     line = DrawLine("12");
     assert(Near(line->shapes[0].scaleX * 64, 1) && Near(line->shapes[1].x, 5));
+    /* digits in cells of 8 pixels are measured as such */
+    line = DrawLine("\x80\x04\x15"
+                    "123456789012");
+    assert(line->count == 12 && Near(line->fit, 64.0f / 96));
+    for (u32 i = 0; i < line->count; i++)
+        assert(line->shapes[i].left > -0.5f && line->shapes[i].right < 64.5f);
+    /* an open dialogue goes on with pixels when outlines are turned off */
+    Draw("\x80\xa1");
+    memcpy(gTextGfxBuffer, sCanvas.text, 0x200);
+    Port_TextLayer_SetAvailable(false);
+    for (u32 i = 0; i < 16; i++)
+        assert(!Port_TextLayer_ReadLabel(&gTextGfxBuffer[i * 32], &label));
+    assert(gTextGfxBuffer[7 * 0x40 + 12 * 4 + 1] >> 4 == 14); /* the square of the letter */
+    Port_TextLayer_SetAvailable(true);
     /* for readers that do not know about labels */
     assert(Port_TextLayer_Flatten(sCanvas.text, 0x200) == 16);
     assert(!Port_TextLayer_ReadLabel(sCanvas.text, &label));
@@ -355,6 +403,17 @@ static void SetIo(u32 at, u32 value) {
 
 /* The box of Draw at tile (2, 2) of background 0, and the picture as a sprite at (40, 80). */
 static bool sOtherPicture;
+static u32 sInks, sPaints; /* give the letters this many colours or paints */
+static void Crowd(void) {
+    static u8 rows[64][64];
+    PortTextLabel label;
+    for (u32 i = 0; (sInks | sPaints) != 0 && Port_TextLayer_ReadLabel(sCanvas.text, &label) && i < label.line->count; i++) {
+        label.line->shapes[i].ink = sInks != 0 ? i % sInks + 1 : 3;
+        if (sPaints != 0)
+            label.line->shapes[i].rowInks = memset(rows[i % sPaints], 3, 64);
+    }
+}
+
 static size_t Render(const char* text, const PortTextPatch** patches) {
     VirtuaPPUMode1GbaMemory memory = { gIoMem, gVram, gBgPltt, gObjPltt, gOamMem };
     bool on;
@@ -365,6 +424,7 @@ static size_t Render(const char* text, const PortTextPatch** patches) {
         gBgPltt[i] = i * 0x421, gObjPltt[i] = i << 5;
     memset(sTiles, 0, sizeof(sTiles)), memset(sMap, 0, sizeof(sMap));
     Draw(text);
+    Crowd();
     memcpy(gVram + 32, sTiles, 0x400);
     for (int row = 0; row < 2; row++)
         memcpy(gVram + 0xf800 + (row + 2) * 64 + 4, &sMap[row * 32], 16);
@@ -429,14 +489,70 @@ static void CheckScreen(void) {
     SetIo(0, 0x1140);
 }
 
+/* A text with more colours than can be told apart shows pixels, and only that text. */
+static void CheckCrowded(void) {
+    static const char plain[] = "\x80\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2\xa2";
+    static const char marked[] = "\x80\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5\xa2\xa5\xa5";
+    static const u32 cases[][3] = { { 6, 0, 1 }, { 7, 0, 0 }, { 0, 24, 1 }, { 0, 25, 0 } };
+    const PortTextPatch* patches;
+
+    for (u32 n = 0; n < ARRAY_COUNT(cases); n++) {
+        size_t count, letters = 0, pictures = 0;
+        bool pixels = false;
+        sInks = cases[n][0], sPaints = cases[n][1];
+        count = Render(sInks != 0 ? plain : marked, &patches);
+        for (size_t i = 0; i < count; i++)
+            patches[i].originY == 80 ? pictures++ : letters++;
+        for (int i = 0; i < 64 * 16; i++)
+            pixels |= ScreenPixel(16 + i % 64, 16 + i / 64) != ScreenPixel(16, 31);
+        assert((letters != 0) == cases[n][2] && pixels != cases[n][2] && pictures != 0);
+    }
+    sInks = sPaints = 0;
+}
+
+/* A letter that the outline section leaves out is drawn with its glyph. */
+static void CheckMissing(void) {
+    u32 start;
+    memcpy(&start, gRomData + FONT + 16, 4);
+    u16* entries = (u16*)(gRomData + FONT + start) + 8;
+    const PortTextLine* line;
+    for (int i = 0; i <= G_ALONE; i++) /* all shapes are alike */
+        entries[(10 + i) * 4]--;
+    Port_RtlText_Reset();
+    line = DrawLine("\x80\xa1\xa2\xa5");
+    assert(Port_TextLayer_IsOn() && line != NULL && line->count == 1);
+    for (int x = 55; x < 59; x++) {
+        const u8 pair = line->art[(x >> 3) * 0x40 + 12 * 4 + (x & 7) / 2];
+        assert((x & 1 ? pair >> 4 : pair & 0xf) == G_ALONE % 13 + 1);
+    }
+    assert((line->art[7 * 0x40 + 5 * 4] & 0xf) == G_MARK + 1); /* and so is its mark */
+    for (int i = 0; i <= G_ALONE; i++)
+        entries[(10 + i) * 4]++;
+    Port_RtlText_Reset();
+}
+
+/* The patches point to shapes that go away with the language. */
+static void CheckLanguage(void) {
+    const PortTextPatch* patches;
+    memset(gIoMem, 0, sizeof(gIoMem));
+    SetIo(0, 0x1040);
+    assert(!Port_TextLayer_HasLines() && Render("x", &patches) != 0);
+    gSaveHeader->language = 2;
+    assert(!Port_TextLayer_BeginFrame() && Port_TextLayer_GetPatches(NULL) == 0);
+    gSaveHeader->language = 1;
+}
+
 static void CheckOutlines(u32 fontSize) {
     const PortTextPatch* patches;
     u32 start, loaded = 0;
     u8* good = malloc(ROM_SIZE);
     Port_TextLayer_SetAvailable(true);
     assert(Port_RtlText_IsActive() && Port_TextLayer_IsOn() && Port_TextPictures_Any());
+    CheckLanguage();
     CheckLayout();
     CheckScreen();
+    CheckCrowded();
+    CheckMissing();
     memcpy(good, gRomData, ROM_SIZE);
     memcpy(&start, gRomData + FONT + 16, 4);
     srand(3);
@@ -501,6 +617,7 @@ int main(void) {
     assert(Port_RtlText_IsActive());
     CheckShaping();
     CheckDirection();
+    CheckChoice();
     CheckDrawing();
     CheckSpeech();
     CheckDamage(fontSize);

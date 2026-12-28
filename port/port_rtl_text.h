@@ -35,6 +35,8 @@ u32 Port_RtlText_GetCharacter(Token* token);
 bool Port_RtlText_LineIsRtl(const Token* token);
 /* True when any line of the string does. */
 bool Port_RtlText_StringIsRtl(u32 textIndex);
+/* True when the line with the choice arrow is, for answers that sit side by side. */
+bool Port_RtlText_ChoiceIsRtl(u32 textIndex);
 
 /* Codes in these banks only ever come out of Port_RtlText_GetCharacter. */
 #define PORT_RTL_BANK_FIRST 9
@@ -63,6 +65,9 @@ bool Port_RtlText_DrawFitted(const char* text, u32 length, WStruct* canvas);
 /* Draw `code`, just read from `token`, on a right-to-left line that occupies
  * [left, left + width) of the canvas. Returns how far the pen moved. */
 u32 Port_RtlText_Draw(Token* token, WStruct* canvas, u32 code, u32 left, u32 width);
+
+/* The rest of sub_0805F7DC for a shaped `code`: its 12-pixel glyph at the pen. */
+u32 Port_RtlText_DrawShaped(u32 code, WStruct* canvas);
 
 /* Mirrored counterpart of sub_0805F8E4 (choice arrow) for a `lineWidth` px row. */
 void Port_RtlText_DrawChoiceCursor(u32 code, WStruct* canvas, u32 lineWidth);

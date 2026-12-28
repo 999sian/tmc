@@ -922,8 +922,8 @@ u32 sub_0805F6A4(Token* param_1, WStruct* param_2) {
             default:
                 iVar4 += sub_0805F7DC(uVar1, param_2);
 #ifdef PC_PORT
-                if (SMOOTH_TEXT) {
-                    break; /* outlines have their own spacing */
+                if (SMOOTH_TEXT || Port_RtlText_IsShaped(uVar1)) {
+                    break; /* these have their own spacing */
                 }
 #endif
                 if ((param_1->unk05 == 1) && (1 < param_2->unk6)) {
@@ -974,6 +974,11 @@ u32 sub_0805F7DC(u32 r0, WStruct* r1) {
     if (r1->unk4 <= r1->unk6)
         return 0;
 
+#ifdef PC_PORT
+    if (Port_RtlText_IsShaped(r0)) {
+        return Port_RtlText_DrawShaped(r0, r1);
+    }
+#endif
     offset = sub_0805F25C(r0);
     temp = r1->unk6;
     if ((r0 >> 8) > 4) {

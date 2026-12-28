@@ -157,14 +157,14 @@ Then the shapes, which are drawn in the order of their layers:
 | 9 | 1 | Layer, 0 to 3 |
 | 10 | 2 | x to add to the shape, in pixels |
 
-A picture is only replaced while all of its tiles are in sprite memory exactly as in the ROM.
+A picture is only replaced while all of its tiles are in sprite memory exactly as in the ROM. It can have up to 6 colours in one pixel row and up to 24 different combinations of colour, colour table and layer. One with more keeps its pixels.
 
 ## Writing strings
 
 - Store text in reading order. Do not shape or reverse it.
 - Start a line with the line mark if its first character is not a letter of the script. A line that contains a letter of the script becomes right-to-left from that point on, so it is simplest to start every line with the mark. Icons, digits and spaces that the game itself puts in front of a string, as in area names, do not change its direction.
 - Numbers and Latin words, such as the player's name, keep their own direction inside the line. Brackets are mirrored.
-- Colour changes do not break a word.
+- Colour changes do not break a word. A ligature or mark has the colour of its first letter.
 - Break lines yourself. The limits are the same as in the original (208 pixels in dialogue).
 - Lines that the game centres stay centred. Other lines start at the right side of their box.
 - Choices run from right to left, and the left and right keys follow them.

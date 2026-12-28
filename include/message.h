@@ -52,6 +52,7 @@ typedef struct {
     u8 rtlJoin : 1;  // the last letter joins the next one
     u8 rtlMark0 : 4; // marks written inside the last ligature, 0 is none
     u8 rtlMark1 : 4;
+    u8 rtlSkip : 1; // the next letter was drawn with the last ligature
 #endif
     void* _c;
     const u8* buf[8];

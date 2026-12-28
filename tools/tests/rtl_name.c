@@ -23,7 +23,6 @@ Input gInput;
 Screen gScreen;
 OAMCommand gOamCmd;
 u8 _gMenuSharedStorage[0x40] __attribute__((aligned(8)));
-u8 gTextGfxBuffer[0xd00];
 static int sFinished, sPieces, sStored;
 
 void SoundReq(u32 sound) {
