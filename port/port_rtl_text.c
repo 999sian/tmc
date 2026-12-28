@@ -592,6 +592,9 @@ static s32 RunWidth(const Token* token, u32 code, bool fixed, s32 (*widthOf)(u32
     for (i = 0; i < SCAN_LIMIT; i++) {
         code = Port_RtlText_GetCharacter(&ahead);
         if (IsSilentCommand(code)) {
+            if (code == COMMAND_FIXED_WIDTH) {
+                fixed = ahead.param != 0;
+            }
             continue;
         }
         if (code < 0x100 || Port_RtlText_IsShaped(code)) {

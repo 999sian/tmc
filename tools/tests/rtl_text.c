@@ -277,6 +277,11 @@ static void CheckDrawing(void) {
     Draw("A\xa2"); /* a line that starts in Latin keeps its order, with the script's own glyphs */
     assert(Pixel(4, 0) == 14 && Pixel(5, 0) == 0);
     CheckBar(9, 4, G_ALONE);
+    Draw("\x80\x04\x15"
+         "12\x04\x14"
+         "34\xa2"); /* part of a number in cells of 8 pixels */
+    assert(Pixel(38, 0) == 14 && Pixel(46, 0) == 14 && Pixel(54, 0) == 14 && Pixel(63, 0) == 14);
+    CheckBar(38, 4, G_ALONE);
     Draw("\x0f\x1a\x80\xa1\xa2"); /* an icon before the text comes first: at the right edge */
     CheckBar(59, 5, G_RIGHT);
     CheckBar(54, 4, G_ALONE);
@@ -379,6 +384,12 @@ static void CheckLayout(void) {
     assert(line->count == 12 && Near(line->fit, 64.0f / 96));
     for (u32 i = 0; i < line->count; i++)
         assert(line->shapes[i].left > -0.5f && line->shapes[i].right < 64.5f);
+    /* and a number can start in such cells and go on without */
+    line = DrawLine("\x80\x04\x15"
+                    "12\x04\x14"
+                    "34\xa2");
+    assert(line->count == 5 && Near(line->shapes[0].x, 39.5f) && Near(line->shapes[1].x, 47.5f));
+    assert(Near(line->shapes[2].x, 54) && Near(line->shapes[3].x, 59) && Near(line->shapes[4].x, 33));
     /* an open dialogue goes on with pixels when outlines are turned off */
     Draw("\x80\xa1");
     memcpy(gTextGfxBuffer, sCanvas.text, 0x200);
@@ -404,6 +415,7 @@ static void SetIo(u32 at, u32 value) {
 /* The box of Draw at tile (2, 2) of background 0, and the picture as a sprite at (40, 80). */
 static bool sOtherPicture;
 static u32 sInks, sPaints; /* give the letters this many colours or paints */
+static bool sChecks;       /* hide every other pixel behind background 1, and let each letter reach every row */
 static void Crowd(void) {
     static u8 rows[64][64];
     PortTextLabel label;
@@ -411,6 +423,8 @@ static void Crowd(void) {
         label.line->shapes[i].ink = sInks != 0 ? i % sInks + 1 : 3;
         if (sPaints != 0)
             label.line->shapes[i].rowInks = memset(rows[i % sPaints], 3, 64);
+        if (sChecks)
+            label.line->shapes[i].top = 0, label.line->shapes[i].bottom = 16;
     }
 }
 
@@ -431,7 +445,11 @@ static size_t Render(const char* text, const PortTextPatch** patches) {
     memcpy(gVram + 0x10000 + 20 * 32, gRomData + PICTURE, 64);
     gVram[0x10000 + 20 * 32 + 40] ^= sOtherPicture;
     gOamMem[0] = 80 | 1 << 14, gOamMem[1] = 40, gOamMem[2] = 20; /* 16 x 8 */
-    SetIo(8, 0x1f00);
+    SetIo(8, 0x1f00 | sChecks), SetIo(10, 0x1e08);
+    for (int i = 0; sChecks && i < 0x400; i++)
+        gVram[0xf000 + i * 2] = 1;
+    for (int i = 0; sChecks && i < 32; i++)
+        gVram[0x8020 + i] = i / 4 % 2 != 0 ? 0x10 : 0x01;
     virtuappu_mode1_bind_gba_memory(&memory);
     virtuappu_registers.mode = 1, virtuappu_registers.frame_width = 240,
     virtuappu_registers.frame_pitch = MODE1_GBA_WIDTH;
@@ -507,7 +525,17 @@ static void CheckCrowded(void) {
             pixels |= ScreenPixel(16 + i % 64, 16 + i / 64) != ScreenPixel(16, 31);
         assert((letters != 0) == cases[n][2] && pixels != cases[n][2] && pictures != 0);
     }
-    sInks = sPaints = 0;
+    /* and so does the whole screen when its text falls into too many pieces */
+    sInks = 0, sPaints = 24, sChecks = true;
+    SetIo(0, 0x1340);
+    assert(Render(marked, &patches) == 0);
+    bool pixels = false;
+    for (int i = 0; i < 64 * 16; i++)
+        if ((i / 64 + i) % 2 != 0)
+            pixels |= ScreenPixel(16 + i % 64, 16 + i / 64) != ScreenPixel(17, 100);
+    assert(pixels);
+    sPaints = 0, sChecks = false;
+    SetIo(0, 0x1140);
 }
 
 /* A letter that the outline section leaves out is drawn with its glyph. */

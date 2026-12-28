@@ -724,22 +724,27 @@ static void AddPatches(const Place* place, const Paint* paint, const InkColor* c
                     break;
                 }
             }
-            if (i == current && sFrame->patchCount < PATCH_LIMIT) {
-                sFrame->patches[sFrame->patchCount++] = (PortTextPatch){
-                    .shapes = place->shapes,
-                    .rowInks = paint->rowInks,
-                    .count = place->count,
-                    .ink = paint->ink,
-                    .layer = paint->layer,
-                    .originX = place->x,
-                    .originY = place->y,
-                    .left = start,
-                    .top = y,
-                    .right = x + 1,
-                    .bottom = y + 1,
-                    .color = color,
-                };
+            if (i < current) {
+                continue;
             }
+            if (sFrame->patchCount == PATCH_LIMIT) {
+                sFrame->overflow = true;
+                return;
+            }
+            sFrame->patches[sFrame->patchCount++] = (PortTextPatch){
+                .shapes = place->shapes,
+                .rowInks = paint->rowInks,
+                .count = place->count,
+                .ink = paint->ink,
+                .layer = paint->layer,
+                .originX = place->x,
+                .originY = place->y,
+                .left = start,
+                .top = y,
+                .right = x + 1,
+                .bottom = y + 1,
+                .color = color,
+            };
         }
     }
 }
@@ -764,23 +769,29 @@ static void AddPlace(const Place* place) {
     }
 }
 
+/* More than one frame can hold: show all text as pixels. */
+static void ShowPixels(void) {
+    int tile;
+    for (tile = 0; tile < TILE_COUNT; tile++) {
+        if (sFrame->cellOf[tile] != 0) {
+            MakePlain(tile);
+        }
+    }
+    sFrame->placeCount = sFrame->spanCount = sFrame->patchCount = 0;
+}
+
 void Port_TextLayer_Render(void (*correct)(uint32_t* colors, int count)) {
     uint32_t i;
-    int set, sets, pass, passCount, x, tile;
+    int set, sets, pass, passCount, x;
 
     memcpy(sFrame->firstIo, sFrame->real.io_mem, sizeof(sFrame->firstIo));
     virtuappu_mode1_prepare_frame(&virtuappu_registers, sFrame->io, sFrame->dispcnt, NULL, NULL, NULL);
     FindSpans();
-    if (sFrame->overflow) { /* more than one screen can hold: show pixels */
-        for (tile = 0; tile < TILE_COUNT; tile++) {
-            if (sFrame->cellOf[tile] != 0) {
-                MakePlain(tile);
-            }
-        }
-        sFrame->placeCount = sFrame->spanCount = 0;
+    if (sFrame->overflow) {
+        ShowPixels();
     }
     sets = MakeSets();
-    for (set = 0; set < sets; set++) {
+    for (set = 0; set < sets && !sFrame->overflow; set++) {
         if (set == 0) {
             RenderPass(sFrame->base);
         }
@@ -808,6 +819,10 @@ void Port_TextLayer_Render(void (*correct)(uint32_t* colors, int count)) {
                 AddPlace(&sFrame->places[i]);
             }
         }
+    }
+    if (sFrame->overflow) { /* the patches did not fit */
+        ShowPixels();
+        sets = 0;
     }
     if (sets == 0) {
         RenderPass(sFrame->base);
