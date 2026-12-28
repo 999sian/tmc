@@ -11,6 +11,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "main.h"
+#include "../port/port_rtl_text.h"
 #include "../port/port_tts.h"
 #include "../port/port_tts_text.h"
 #endif
@@ -33,6 +34,10 @@ extern bool Port_Config_GetHoldToAdvanceText(void);
 #define MESSAGE_POSITION_INDEX(window) ((window).yPos * MESSAGE_WIDTH + (window).xPos)
 
 #define MESSAGE_PALETTE 0xF
+
+#ifdef PC_PORT
+#define MESSAGE_LINE_WIDTH 0xd0 /* pixels; the canvas holds two lines side by side */
+#endif
 
 // todo: move this to a shared header for ui tiles
 enum {
@@ -74,6 +79,12 @@ extern u8* gUnk_08107BE0[];
 static Token sTtsToken;
 static u8 sTtsLineNo;   /* mirrors gTextRender._98.bytes.lineNo */
 static bool sTtsActive; /* false once we've spoken the final page or dialog ended */
+
+static bool AppendSpokenGlyph(const Token* token, char* text, size_t capacity, size_t* length, u32 chr, bool western) {
+    if (Port_RtlText_IsShaped(chr))
+        return Port_RtlText_AppendUtf8(token, text, capacity, length, chr);
+    return Port_TTS_AppendTextGlyph(text, capacity, length, chr, western);
+}
 
 /* Walk sTtsToken forward, collecting printable glyphs as UTF-8
  * until we hit a page boundary:
@@ -123,7 +134,7 @@ static void PortTTSSpeakCurrentPage(void) {
         }
         /* Even after truncating speech, advance to the same page boundary. */
         if (!full)
-            full = !Port_TTS_AppendTextGlyph(buf, sizeof(buf), &pos, chr, western);
+            full = !AppendSpokenGlyph(&sTtsToken, buf, sizeof(buf), &pos, chr, western);
     }
 
     if (pos == 0)
@@ -187,7 +198,7 @@ void Port_TTS_SpeakTextIndex(u32 textIndex) {
             }
             continue;
         }
-        if (!Port_TTS_AppendTextGlyph(buf, sizeof(buf), &pos, chr, western))
+        if (!AppendSpokenGlyph(&tok, buf, sizeof(buf), &pos, chr, western))
             break;
     }
 
@@ -708,6 +719,9 @@ u16 RunTextCommand(TextRender* this) {
 
                 gMessageChoices.unk_10[gMessageChoices.choiceCount] = this->curToken._6;
                 gMessageChoices.unk_08[gMessageChoices.choiceCount] = this->_50.unk6;
+#ifdef PC_PORT
+                gMessageChoices.unk_04[gMessageChoices.choiceCount] = this->curToken.rtl;
+#endif
                 gMessageChoices.choiceCount++;
                 this->_50.unk6 += 8;
                 break;
@@ -752,6 +766,12 @@ u16 RunTextCommand(TextRender* this) {
             PaletteChange(this, temp);
         }
     }
+#ifdef PC_PORT
+    if (this->curToken.rtl) {
+        return Port_RtlText_Draw(&this->curToken, &this->_50, chr, this->_50.unk4 - MESSAGE_LINE_WIDTH,
+                                 MESSAGE_LINE_WIDTH);
+    }
+#endif
     return sub_0805F7DC(chr, &this->_50);
 }
 
@@ -764,13 +784,33 @@ u16 RunTextCommand(TextRender* this) {
 const u8 gUnk_08107C0F[] = { 0x8, 0x1e, 0x4, 0x12, 0x0 };
 const u8 gUnk_08107C14[] = { 0x8, 0x1e, 0x8, 0xFE, 0x0 };
 
+#ifdef PC_PORT
+/* Choices on a right-to-left line run from right to left, and so do the keys. */
+static u16 GetChoiceKeys(void) {
+    return gMessageChoices.unk_04[0] ? Port_RtlText_MirrorKeys(gInput.newKeys) : gInput.newKeys;
+}
+
+static void DrawChoiceCursor(u32 glyph, u32 choice, WStruct* canvas) {
+    if (gMessageChoices.unk_04[choice]) {
+        Port_RtlText_DrawChoiceCursor(glyph, canvas, MESSAGE_LINE_WIDTH);
+    } else {
+        sub_0805F8E4(glyph, canvas);
+    }
+}
+#define CHOICE_KEYS GetChoiceKeys()
+#define DRAW_CHOICE_CURSOR(glyph, choice, canvas) DrawChoiceCursor(glyph, choice, canvas)
+#else
+#define CHOICE_KEYS gInput.newKeys
+#define DRAW_CHOICE_CURSOR(glyph, choice, canvas) sub_0805F8E4(glyph, canvas)
+#endif
+
 void TextDispEnquiry(TextRender* this) {
     s32 nextTextIdx, choiceIdx, lastChoice;
     u32 doSwitch;
     const u8* src;
 
     choiceIdx = gMessageChoices.currentChoice;
-    switch (gInput.newKeys) {
+    switch (CHOICE_KEYS) {
         case START_BUTTON:
         case A_BUTTON:
             nextTextIdx = gMessageChoices.unk_10[choiceIdx];
@@ -824,9 +864,9 @@ void TextDispEnquiry(TextRender* this) {
         if (REGION_IS_EU) {
             u32 previousUnk6 = gTextRender._50.unk6;
             gTextRender._50.unk6 = gMessageChoices.unk_08[lastChoice];
-            sub_0805F8E4(0, &this->_50);
+            DRAW_CHOICE_CURSOR(0, lastChoice, &this->_50);
             gTextRender._50.unk6 = gMessageChoices.unk_08[choiceIdx];
-            sub_0805F8E4(1, &this->_50);
+            DRAW_CHOICE_CURSOR(1, choiceIdx, &this->_50);
             gTextRender._50.unk6 = previousUnk6;
             gTextRender.updateDraw = 1;
         } else {
@@ -839,9 +879,9 @@ static void SwitchChoice(u32 to, u32 from) {
     u16 t;
     t = gTextRender._50.unk6;
     gTextRender._50.unk6 = gMessageChoices.unk_08[from];
-    sub_0805F8E4(0, &gTextRender._50);
+    DRAW_CHOICE_CURSOR(0, from, &gTextRender._50);
     gTextRender._50.unk6 = gMessageChoices.unk_08[to];
-    sub_0805F8E4(1, &gTextRender._50);
+    DRAW_CHOICE_CURSOR(1, to, &gTextRender._50);
     gTextRender._50.unk6 = t;
     gTextRender.updateDraw = 1;
 }

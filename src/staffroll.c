@@ -16,6 +16,9 @@
 #include "subtask.h"
 #include "sound.h"
 #include "fade.h"
+#ifdef PC_PORT
+#include "../port/port_text_layer.h"
+#endif
 
 typedef struct {
     /*0x00*/ Menu base;
@@ -170,7 +173,15 @@ void StaffrollTask_State1MenuType2(void) {
     switch (gStaffrollMenu.base.overlayType) {
         case 0:
             MemClear(&gBG1Buffer, sizeof(gBG1Buffer));
-            ShowTextBox(gStaffrollMenu.gfxEntry, gStaffrollFonts[gStaffrollMenu.font]);
+#ifdef PC_PORT
+            if (Port_TextLayer_IsOn() && gStaffrollMenu.font < 2) {
+                /* The picture takes the other half, and outlined letters can be wider than the original ones. */
+                Font font = *gStaffrollFonts[gStaffrollMenu.font];
+                font.width = 14 * 8;
+                ShowTextBox(gStaffrollMenu.gfxEntry, &font);
+            } else
+#endif
+                ShowTextBox(gStaffrollMenu.gfxEntry, gStaffrollFonts[gStaffrollMenu.font]);
             gScreen.bg1.updated = 1;
             gStaffrollMenu.base.overlayType++;
             gStaffrollMenu.unk_18 = 0;

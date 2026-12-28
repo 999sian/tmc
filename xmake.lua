@@ -874,6 +874,13 @@ target("tmc_pc")
     add_files("port/port_filter.c")      -- CRT/LCD post-process filters
     add_files("port/port_animation.c")   -- Animation system (ported from ASM)
     add_files("port/port_math.c")        -- Math functions (CalcDistance, direction, Sqrt, Div)
+    add_files("port/port_rtl_outline.c") -- Letter outlines of right-to-left translations
+    add_files("port/port_text_layer.c")
+    add_files("port/port_text_layer_frame.c")
+    add_files("port/port_text_pictures.c")
+    add_files("port/port_text_layer_draw.cpp")
+    add_files("port/port_rtl_name.c")    -- Names and name entry in right-to-left scripts
+    add_files("port/port_rtl_text.c")    -- Right-to-left text for translations that ask for it (docs/RTL-TEXT.md)
     add_files("port/port_text_render.c") -- Text rendering (UnpackTextNibbles, glyph pixel writers)
     add_files("port/port_gameplay_stubs.c") -- Ported gameplay helpers from ASM (tile interaction, ice movement, SFX queue)
     add_files("port/port_m4a_stubs.c") -- Ported m4a API stubs with typed behavior for PC

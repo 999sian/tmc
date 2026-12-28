@@ -23,6 +23,7 @@
 #include "fade.h"
 #ifdef PC_PORT
 #include "port_gba_mem.h"
+#include "port_rtl_text.h"
 #include "port_softslots.h"
 #include "rando/rando_runtime.h"
 #endif
@@ -1107,6 +1108,16 @@ void sub_080A5AF4(void) {
     SetMenuType(1);
 }
 
+#ifdef PC_PORT
+/* The two answers sit side by side on one line of text, so they swap places in
+ * a right-to-left translation. */
+#define SLEEP_PROMPT_KEYS \
+    (Port_RtlText_ChoiceIsRtl(TEXT_SLEEP_PROMPT) ? Port_RtlText_MirrorKeys(gInput.newKeys) : gInput.newKeys)
+#define TEXT_SLEEP_PROMPT 13 /* sPopupOptions[2] in gameUtils.c */
+#else
+#define SLEEP_PROMPT_KEYS gInput.newKeys
+#endif
+
 void sub_080A5B34(void) {
     bool32 bVar1;
     u32 uVar3;
@@ -1116,7 +1127,7 @@ void sub_080A5B34(void) {
     }
     uVar3 = gMenu.field_0x3;
     bVar1 = FALSE;
-    switch (gInput.newKeys) {
+    switch (SLEEP_PROMPT_KEYS) {
         case DPAD_LEFT:
             uVar3 = 0;
             break;

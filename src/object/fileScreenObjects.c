@@ -16,6 +16,9 @@
 #include "gfx.h"
 #include "vram.h"
 #include "port_offset_remap.h"
+#ifdef PC_PORT
+#include "port_rtl_name.h"
+#endif
 
 typedef struct {
     /*0x00*/ Entity base;
@@ -249,6 +252,9 @@ void FileScreenObjects_Type0(FileScreenObjectsEntity* this) {
     super->spriteRendering.b3 = var1;
     sub_0808EABC(this);
     gFileSelectState.isTransitioning |= sub_0808EF6C(this);
+#ifdef PC_PORT
+    Port_RtlName_PlaceSlot(super->type, super->x.HALF.HI, super->y.HALF.HI, var0 << 12 | var1 << 10);
+#endif
 }
 
 void sub_0808EABC(FileScreenObjectsEntity* this) {
@@ -430,6 +436,11 @@ void FileScreenObjects_Type8(FileScreenObjectsEntity* this) {
     s32 y = 255;
     if (gUI.lastState == 1 && gGenericMenu.unk10.a[1] != 5) {
         super->x.HALF.HI = gGenericMenu.unk10.a[0] * 16 + 28;
+#ifdef PC_PORT
+        if (Port_RtlName_HasKeys()) {
+            super->x.HALF.HI = Port_RtlName_KeyCursorX();
+        }
+#endif
         y = gGenericMenu.unk10.a[1] * 16 + 58;
     }
     super->y.HALF.HI = y;
@@ -449,6 +460,11 @@ void FileScreenObjects_Type9(FileScreenObjectsEntity* this) {
             var0 = 5;
         }
         this->unk_68 = var0 * 8 + 27;
+#ifdef PC_PORT
+        if (Port_RtlName_HasKeys()) {
+            this->unk_68 = Port_RtlName_PenX();
+        }
+#endif
         y = 24;
     }
 
@@ -473,6 +489,18 @@ void FileScreenObjects_Type10(FileScreenObjectsEntity* this) {
     super->frameIndex = gUnk_08121D38[var0][var1];
     super->x.HALF.HI = gUnk_08121D18[var0][var1];
     this->unk_68 = gUnk_08121D18[var0][var1];
+#ifdef PC_PORT
+    {
+        s32 x;
+        u32 frame;
+        if (Port_RtlName_GetButton(var1, &x, &frame)) {
+            super->frameIndex = frame;
+            super->x.HALF.HI = x;
+            this->unk_68 = x;
+            var0 = 0;
+        }
+    }
+#endif
     var1 -= var0;
     if (gUI.lastState != 1) {
         var1 = 128;

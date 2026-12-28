@@ -10,6 +10,8 @@
 #include "ui.h"
 #ifdef PC_PORT
 #include "manager.h"
+#include "../port/port_rom.h"
+#include "../port/port_rtl_text.h"
 #include "../port/port_tts.h"
 #endif
 #include "windcrest.h"
@@ -122,9 +124,16 @@ void sub_080A7040(u32 param_1) {
         MemClear(&gBG1Buffer[0x100], 0x300);
         MemCopy(gBG1Buffer, (void*)0x600e000, 0x800);
         if (GetInventoryValue(gUnk_08128D70[param_1].item) != 0) {
-            ShowTextBox(gUnk_08128D70[param_1].textIndex, &gUnk_08129004);
 #ifdef PC_PORT
+            Font font;
+            Port_DecodeFontGBA(&gUnk_08129004, &font);
+            if (Port_RtlText_StringIsRtl(gUnk_08128D70[param_1].textIndex)) {
+                font.width = 148; /* right-to-left lines start at the edge of the scroll's paper */
+            }
+            ShowTextBox(gUnk_08128D70[param_1].textIndex, &font);
             Port_TTS_SpeakTextIndex(gUnk_08128D70[param_1].textIndex);
+#else
+            ShowTextBox(gUnk_08128D70[param_1].textIndex, &gUnk_08129004);
 #endif
         }
         gScreen.bg1.yOffset = 3;
