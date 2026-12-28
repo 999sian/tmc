@@ -14,6 +14,7 @@ extern void UnpackTextNibbles(void*, u8*);
 #include "port_gba_mem.h"
 #include "port_rom.h"
 #include "port_asset_loader.h"
+#include "port_rtl_text.h"
 #include <stdio.h>
 #define gUnk_02036AD8 (*(u8*)&gEwram[0x36AD8])
 #define gUnk_02036A58 (*(u8*)&gEwram[0x36A58])
@@ -123,6 +124,10 @@ static u8* GetTextColorTablePtr(u32 logicalOffset) {
     }
 
     return &gUnk_081094CE[0];
+}
+
+const u8* Port_Text_GetColorTable(const WStruct* canvas) {
+    return GetTextColorTablePtr(canvas->bgColor * TEXT_COLOR_TABLE_STRIDE + canvas->charColor * 0x20);
 }
 #else
 extern VStruct gUnk_0810942E[]; // TODO structure?
@@ -251,7 +256,15 @@ u32 sub_0805EFB4(Token* token) {
     return rv;
 }
 
+#ifdef PC_PORT
 u32 GetCharacter(Token* token) {
+    return Port_RtlText_IsActive() ? Port_RtlText_GetCharacter(token) : GetCharacterRaw(token);
+}
+
+u32 GetCharacterRaw(Token* token) {
+#else
+u32 GetCharacter(Token* token) {
+#endif
     u32 uVar3;
     u32 code;
     u32 uVar6;
@@ -542,6 +555,12 @@ u32 GetFontStrWith(Token* param_1, u32 param_2) {
                 case 0xe:
                     break;
                 default:
+#ifdef PC_PORT
+                    if (Port_RtlText_IsShaped(character)) {
+                        uVar4 += Port_RtlText_ShapedWidth(character);
+                        break;
+                    }
+#endif
                     if (uVar5 == 0) {
                         puVar2 = (u32*)sub_0805F25C(character);
                         if (4 < character >> 8) {
@@ -661,6 +680,12 @@ u32 ShowTextBox(uintptr_t textIndexOrPtr, const Font* paramFont) {
             } else {
                 font.dest++;
             }
+#ifdef PC_PORT
+            /* The frame shrank to the text: right-to-left lines start at its right side. */
+            if (!font.right_align && font.sm_border && Port_RtlText_IsActive()) {
+                font.width = uVar8;
+            }
+#endif
             uVar8 = uVar8 >> 3;
             textIndexOrPtr = font.gfx_src;
             DispMessageFrame(puVar9, uVar8, iVar10, textIndexOrPtr);
@@ -682,12 +707,94 @@ u32 ShowTextBox(uintptr_t textIndexOrPtr, const Font* paramFont) {
     return 0;
 }
 
+#ifdef PC_PORT
+/* sub_0805F6A4 for a line that occupies [left, left + width) of the canvas. */
+static u32 DrawRtlLine(Token* token, WStruct* canvas, u32 left, u32 width) {
+    u32 drawn = 0;
+
+    for (;;) {
+        u32 code = GetCharacter(token);
+        switch (code) {
+            case 0:
+            case 1:
+                return drawn;
+            case 7:
+                if (token->param < 0xe) {
+                    canvas->charColor = token->param;
+                }
+                break;
+            case 0xb:
+                canvas->unk1 = token->param;
+                break;
+            case 0xc:
+                if (gUnk_02034330.unk2 < 4) {
+                    u32 choice = gUnk_02034330.unk2++;
+                    gUnk_02034330.unk10[choice] = token->_6;
+                    gUnk_02034330.unk8[choice] = canvas->unk6;
+                }
+                canvas->unk6 += 8;
+                drawn += 8;
+                break;
+            default:
+                if (code >> 8 != 0) {
+                    drawn += Port_RtlText_Draw(token, canvas, code, left, width);
+                }
+                break;
+        }
+    }
+}
+
+/* sub_0805F5CC for a right-to-left line: centred like the original, otherwise
+ * aligned to the right side of the box. */
+static bool32 ShowRtlLine(Font* font, Token* token, WStruct* canvas) {
+    u32 measured = GetFontStrWith(token, 0);
+    u32 left = 0;
+    u32 width = font->width;
+    u32 firstCell = 0;
+
+    MemFill32(sub_0805F8F8(font->fill_type), font->buffer_loc, ((font->width + 7) & 0x1f8) << 3);
+    if (font->right_align) {
+        left = (8 - ((measured + 1) >> 1)) & 7;
+        if (left + measured <= font->width) {
+            width = measured;
+        } else {
+            width -= left;
+        }
+    } else if (measured < width) {
+        firstCell = (width - measured) >> 3;
+    }
+    canvas->unk6 = left;
+
+    if (DrawRtlLine(token, canvas, left, width) != 0) {
+        s32 cells = (left + width + 7) / 8 - firstCell;
+        s32 size = cells * 0x40;
+        u16* dest = font->dest + firstCell;
+        if (font->right_align) {
+            dest -= (cells + 1U) >> 1;
+        }
+        font->gfx_src = sub_0805F67C((short*)dest, font->gfx_src, cells);
+        font->dest += 0x40;
+        MemCopy((u8*)font->buffer_loc + firstCell * 0x40, font->gfx_dest, size);
+        font->gfx_dest = (void*)((uintptr_t)font->gfx_dest + size);
+    } else if (token->code == 10) {
+        font->dest += font->_16 * 0x20;
+    }
+    return token->code > 0;
+}
+#endif
+
 bool32 sub_0805F5CC(Font* param_1, Token* param_2, WStruct* param_3) {
     u16 uVar2;
     u32 uVar3;
     s32 iVar4;
     u16* puVar5;
     u32 fontStr;
+
+#ifdef PC_PORT
+    if (Port_RtlText_LineIsRtl(param_2)) {
+        return ShowRtlLine(param_1, param_2, param_3);
+    }
+#endif
 
     uVar3 = sub_0805F8F8(param_1->fill_type);
     MemFill32(uVar3, param_1->buffer_loc, ((param_1->width + 7) & 0x1f8) << 3);
@@ -728,6 +835,11 @@ u32 sub_0805F6A4(Token* param_1, WStruct* param_2) {
     s32 iVar4;
     u32 r7;
 
+#ifdef PC_PORT
+    if (Port_RtlText_LineIsRtl(param_1)) {
+        return DrawRtlLine(param_1, param_2, param_2->unk6, GetFontStrWith(param_1, 0));
+    }
+#endif
     iVar4 = 0;
     r7 = 1;
     do {

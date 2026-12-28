@@ -45,6 +45,10 @@ The selected patch is persisted to `config.json` as `"rom_patch"` (`""` = auto s
 | **Polish, Vietnamese, Turkish, Ukrainian, etc.** | USA (`BZME`) or EU (`BZMP`) | `.ips` / `.bps` / `.ups` / `.xdelta` / `.gba` | **Supported** for data-only patches (repointed text tables, fonts, graphics). |
 | **Chinese / Korean (CJK)** | JP (`BZMJ`) or USA (`BZME`) | various | JP-based translations using TMC's built-in 2-byte glyph banks work natively. USA-based translations that inject custom ARM7TDMI text-renderer code cannot execute their ARM hooks natively (Project Picori logs a warning when a patch alters `0x000200..0x0B0000`). |
 
+## Right-to-Left Languages
+
+Text in Arabic, Hebrew and similar scripts is supported for patches that carry their own letters. See [`RTL-TEXT.md`](RTL-TEXT.md) for the data a patch has to provide.
+
 ## Asset Overrides & `mods/`
 
 - When a patched or soft-patched ROM is loaded, Project Picori **skips** extracting `assets/` and **bypasses** all `assets/usa/` runtime overrides (palettes, graphics, sprites, animations, area tables, and text) so an existing retail USA cache on disk never overwrites translated assets.

@@ -42,6 +42,17 @@ typedef struct {
     u16 extended; // ascii adjusted for jp chars
     u16 _6;
     u16 textIndex;
+#ifdef PC_PORT
+    /* Right-to-left line state (port_rtl_text.c). Sits in the padding before
+     * the 64-bit pointer, so the size asserted below does not change. */
+    u16 rtlRunStart; // pen position where the current left-to-right run began
+    u16 rtlRunWidth;
+    u8 rtl : 1;
+    u8 rtlInRun : 1;
+    u8 rtlJoin : 1;  // the last letter joins the next one
+    u8 rtlMark0 : 4; // marks written inside the last ligature, 0 is none
+    u8 rtlMark1 : 4;
+#endif
     void* _c;
     const u8* buf[8];
 } Token;

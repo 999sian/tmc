@@ -29,6 +29,7 @@
 #include "port_asset_loader.h"
 #include "port_rom.h"
 #include "port_gba_mem.h"
+#include "port_rtl_text.h"
 #include <stdio.h>
 #include <stdint.h>
 /* rando: MUSIC_RANDO area-BGM remap (port/rando/rando_music.c) */
@@ -173,6 +174,17 @@ void SetPopupState(u32 type, u32 choice_idx) {
     opt = &sPopupOptions[type];
     font.dest = sDefaultFont.dest + (opt->dest_off[gSaveHeader->language] + opt->_8 * 32);
     font.right_align = opt->right_align;
+#ifdef PC_PORT
+    /* Right-to-left options line up on the right side of a nine-tile block, not
+     * on the far side of the 224-pixel canvas. */
+    if (!font.right_align && Port_RtlText_StringIsRtl(opt->_a)) {
+        Token token;
+        u32 width;
+        InitToken(&token, opt->_a);
+        width = GetFontStrWith(&token, 1) & 0xffff;
+        font.width = width > 9 * 8 ? width : 9 * 8;
+    }
+#endif
     ShowTextBox(opt->_a, &font);
     gScreen.bg1.updated = fakematch;
 }

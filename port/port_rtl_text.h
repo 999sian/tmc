@@ -1,0 +1,65 @@
+#ifndef PORT_RTL_TEXT_H
+#define PORT_RTL_TEXT_H
+
+/* Right-to-left game text: contextual letter forms, ligatures and
+ * right-anchored placement for strings stored in logical order.
+ *
+ * Off unless the string table of the current language is preceded by a marker
+ * (docs/RTL-TEXT.md). Retail ROMs and existing translations have no marker, so
+ * every entry point below returns before touching anything. */
+
+#include "global.h"
+#include "message.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Forget the cached marker lookup. Call after (re)loading the ROM tables. */
+void Port_RtlText_Reset(void);
+
+/* True when the current language's string table carries a valid marker. */
+bool Port_RtlText_IsActive(void);
+
+/* GetCharacter with shaping. Only valid while active. */
+u32 Port_RtlText_GetCharacter(Token* token);
+
+/* True when the next line of `token` runs right to left: its first letter decides. Does not advance it. */
+bool Port_RtlText_LineIsRtl(const Token* token);
+/* True when any line of the string does. */
+bool Port_RtlText_StringIsRtl(u32 textIndex);
+
+/* Codes in these banks only ever come out of Port_RtlText_GetCharacter. */
+#define PORT_RTL_BANK_FIRST 9
+static inline bool Port_RtlText_IsShaped(u32 code) {
+    return (code >> 8) >= PORT_RTL_BANK_FIRST;
+}
+u32 Port_RtlText_ShapedWidth(u32 code);
+
+/* Draw `code`, just read from `token`, on a right-to-left line that occupies
+ * [left, left + width) of the canvas. Returns how far the pen moved. */
+u32 Port_RtlText_Draw(Token* token, WStruct* canvas, u32 code, u32 left, u32 width);
+
+/* Mirrored counterpart of sub_0805F8E4 (choice arrow) for a `lineWidth` px row. */
+void Port_RtlText_DrawChoiceCursor(u32 code, WStruct* canvas, u32 lineWidth);
+
+/* Swap left and right, for choices that are laid out right to left. */
+u16 Port_RtlText_MirrorKeys(u16 keys);
+
+/* Append the letters behind `code`, just read from `token`, as UTF-8 (text to
+ * speech). Same contract as Port_TTS_AppendTextGlyph. */
+bool Port_RtlText_AppendUtf8(const Token* token, char* text, size_t capacity, size_t* length, u32 code);
+
+/* ---- provided by src/text.c ---- */
+void InitToken(Token* token, uintptr_t textIndexOrPtr);
+u32 GetCharacterRaw(Token* token);
+u32 GetFontStrWith(Token* token, u32 allLines);
+u32* sub_0805F25C(u32 code);
+u32 sub_0805F7DC(u32 code, WStruct* canvas);
+const u8* Port_Text_GetColorTable(const WStruct* canvas);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* PORT_RTL_TEXT_H */

@@ -15,6 +15,7 @@
 #include "port_config.h"
 #include "port_sprite_region.h"
 #include "port_runtime_config.h"
+#include "port_rtl_text.h"
 #include "port_gba_mem.h"
 #include "structures.h"
 #include "main.h"
@@ -1870,6 +1871,7 @@ void Port_LoadRom(const char* path) {
             gTranslations[i] = Port_UnpackRomDataPtr(&gRomData[R->translations], i);
         }
     }
+    Port_RtlText_Reset();
     fprintf(stderr, "gTranslations loaded (selectively by region from active ROM).\n");
 
     /* gUnk_08109230 — EWRAM variable pointers */
