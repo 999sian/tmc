@@ -390,6 +390,11 @@ static void CheckLayout(void) {
                     "34\xa2");
     assert(line->count == 5 && Near(line->shapes[0].x, 39.5f) && Near(line->shapes[1].x, 47.5f));
     assert(Near(line->shapes[2].x, 54) && Near(line->shapes[3].x, 59) && Near(line->shapes[4].x, 33));
+    line = DrawLine("\x80"
+                    "12\x04\x15"
+                    "34\xa2"); /* or the other way round */
+    assert(line->count == 5 && Near(line->shapes[0].x, 38) && Near(line->shapes[1].x, 43));
+    assert(Near(line->shapes[2].x, 49.5f) && Near(line->shapes[3].x, 57.5f) && Near(line->shapes[4].x, 33));
     /* an open dialogue goes on with pixels when outlines are turned off */
     Draw("\x80\xa1");
     memcpy(gTextGfxBuffer, sCanvas.text, 0x200);
@@ -466,6 +471,19 @@ static u32 ScreenPixel(int x, int y) {
     return virtuappu_frame_buffer[y * MODE1_GBA_WIDTH + x] & 0xffffff;
 }
 
+/* The screen is what the same video memory shows once all of its text is made of pixels. */
+static void CheckAllPixels(void) {
+    static u32 shown[160][240];
+    for (int i = 0; i < 160 * 240; i++)
+        shown[i / 240][i % 240] = ScreenPixel(i % 240, i / 240);
+    Port_TextLayer_SetAvailable(false);
+    assert(!Port_TextLayer_BeginFrame());
+    virtuappu_render_frame();
+    for (int i = 0; i < 160 * 240; i++)
+        assert(shown[i / 240][i % 240] == ScreenPixel(i % 240, i / 240));
+    Port_TextLayer_SetAvailable(true);
+}
+
 static void CheckScreen(void) {
     static const char text[] = "\x80\xa1\xa2";
     const PortTextPatch* patches;
@@ -534,6 +552,7 @@ static void CheckCrowded(void) {
         if ((i / 64 + i) % 2 != 0)
             pixels |= ScreenPixel(16 + i % 64, 16 + i / 64) != ScreenPixel(17, 100);
     assert(pixels);
+    CheckAllPixels();
     sPaints = 0, sChecks = false;
     SetIo(0, 0x1140);
 }
