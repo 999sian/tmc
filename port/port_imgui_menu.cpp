@@ -1198,6 +1198,7 @@ static void DrawMenuTrigger(void) {
  * because ImGui::BeginPopupModal needs to be called every frame while
  * it's open. */
 static bool sQuitModalArmed = false;
+static bool sQuitModalOpen = false;
 static bool sQuitModalConfirmed = false; /* set to true on "Save & Quit" or "Quit" — main loop polls and exits */
 extern "C" bool Port_ImGui_QuitConfirmed(void) {
     return sQuitModalConfirmed;
@@ -1207,7 +1208,9 @@ extern "C" void Port_ImGui_RequestQuitModal(void) {
      * exit. This catches the rare double-click on the X button. */
     if (sQuitModalConfirmed)
         return;
-    if (!Port_Config_GetConfirmQuit() || (sImGuiInited && ImGui::IsPopupOpen("Quit?"))) {
+    /* Do not call ImGui::IsPopupOpen outside an active ImGui window/frame;
+     * GImGui->CurrentWindow is NULL during Port_PumpEvents() and crashes. */
+    if (!Port_Config_GetConfirmQuit() || sQuitModalOpen) {
         sQuitModalConfirmed = true;
         return;
     }
@@ -1222,7 +1225,8 @@ static void DrawQuitModal(void) {
     /* Centre the popup. */
     const ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("Quit?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse)) {
+    sQuitModalOpen = ImGui::BeginPopupModal("Quit?", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse);
+    if (sQuitModalOpen) {
         ImGui::TextUnformatted("Save before quitting?");
         ImGui::Separator();
         ImGui::TextWrapped("Save & Quit writes the current game state to "
