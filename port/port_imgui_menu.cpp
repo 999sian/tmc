@@ -1237,6 +1237,7 @@ static void DrawQuitModal(void) {
         if (ImGui::Button("Save & Quit", ImVec2(140, 0))) {
             if (Port_QuickSave_SaveSlot(0)) {
                 sQuitModalConfirmed = true;
+                sQuitModalOpen = false;
                 ImGui::CloseCurrentPopup();
             } else {
                 Port_DebugMenu_ToastFromExternal("Save failed. Check free space and folder permissions.");
@@ -1245,10 +1246,12 @@ static void DrawQuitModal(void) {
         ImGui::SameLine();
         if (ImGui::Button("Quit Without Saving", ImVec2(180, 0))) {
             sQuitModalConfirmed = true;
+            sQuitModalOpen = false;
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel", ImVec2(100, 0))) {
+            sQuitModalOpen = false;
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();

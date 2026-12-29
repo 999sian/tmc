@@ -23,7 +23,7 @@ static int Port_QuickSave_SaveSlot(int slot) { assert(slot==0); return saveOk; }
 static void Port_DebugMenu_ToastFromExternal(const char*) { toasted=true; }
 static void SetTask(unsigned int value) { task=value; }
 static void Port_DebugMenu_Toggle() { toggled=true; }
-static bool sQuitModalArmed=false, sQuitModalConfirmed=false;
+static bool sQuitModalArmed=false, sQuitModalOpen=false, sQuitModalConfirmed=false;
 namespace ImGui {
 struct Viewport { ImVec2 GetCenter() { return ImVec2(0,0); } } viewport;
 static Viewport* GetMainViewport() { return &viewport; }
