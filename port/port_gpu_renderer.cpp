@@ -852,7 +852,26 @@ extern "C" bool Port_GPU_PresentFrame(const uint32_t* fb, int fb_w, int fb_h, in
         stageX = (w - stageW) / 2;
         stageY = (h - stageH) / 2;
 
-        if (stageW * FH >= stageH * FW) {
+        if (Port_Config_GetIntegerScaling()) {
+            const int iscale = (int)Port_Config_InternalScale();
+            const int baseW = (iscale > 1 && FW > 240 && (FW % iscale) == 0) ? (FW / iscale) : FW;
+            const int baseH = (iscale > 1 && FH > 160 && (FH % iscale) == 0) ? (FH / iscale) : FH;
+            if (baseW > 0 && baseH > 0) {
+                const int kw = stageW / baseW;
+                const int kh = stageH / baseH;
+                const int k = (kw < kh) ? kw : kh;
+                if (k >= 1) {
+                    frameW = baseW * k;
+                    frameH = baseH * k;
+                } else if (stageW * FH >= stageH * FW) {
+                    frameH = stageH;
+                    frameW = (stageH * FW) / FH;
+                } else {
+                    frameW = stageW;
+                    frameH = (stageW * FH) / FW;
+                }
+            }
+        } else if (stageW * FH >= stageH * FW) {
             frameH = stageH;
             frameW = (stageH * FW) / FH;
         } else {

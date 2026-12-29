@@ -93,6 +93,21 @@ static void DrawRibbonDisplayTab(void) {
             "working. TPS turns red when the game runs off-speed "
             "(fast-forward, or the machine can't keep up).");
 
+        /* Strict integer scaling for perfectly uniform square pixels. */
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0); ImGui::Text("Integer scaling");
+        ImGui::TableSetColumnIndex(1);
+        {
+            bool isc = Port_Config_GetIntegerScaling();
+            if (ImGui::Checkbox("##integer_scaling", &isc)) {
+                Port_Config_SetIntegerScaling(isc);
+            }
+        }
+        RandoUi_HelpTooltip(
+            "Scales the frame to the largest exact integer multiple of the "
+            "native GBA pixels that fits the window, keeping every pixel "
+            "perfectly square with zero shimmering when scrolling.");
+
         /* Experimental 3D room view (port_voxel.cpp; SDL_GPU/Vulkan only). */
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0); ImGui::Text("3D view (experimental)");

@@ -44,6 +44,8 @@ bool Port_Config_GetDecoupleRender(void);
 void Port_Config_SetDecoupleRender(bool on);
 bool Port_Config_GetShowFps(void);
 void Port_Config_SetShowFps(bool on);
+bool Port_Config_GetIntegerScaling(void);
+void Port_Config_SetIntegerScaling(bool on);
 bool Port_Config_GetVoxelView(void);
 void Port_Config_SetVoxelView(bool on);
 bool Port_Config_GetVoxelWallFade(void);
