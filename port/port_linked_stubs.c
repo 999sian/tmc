@@ -17,6 +17,7 @@
 #include "kinstone.h"
 #include "main.h"
 #include "map.h"
+#include "game.h"
 #include "manager/diggingCaveEntranceManager.h"
 #include "menu.h"
 #include "message.h"
@@ -1194,7 +1195,11 @@ int Port_Widescreen_FallbackNative(void) {
  * before clearing the display (GameOver_Init). Dropping to 240 at that
  * task switch cropped and shifted the fading room. */
 static int Port_WidescreenRoomShown(void) {
-    return gMain.task == TASK_GAME || (gMain.task == TASK_GAMEOVER && gMain.state == 0);
+    /* Exclude full-screen modal subtasks (prologue stained-glass cutscene,
+     * pause/status screens) so fixed 240px canvases present pillarboxed
+     * instead of wrapping their tilemaps in widescreen. */
+    return (gMain.task == TASK_GAME && gMain.substate != GAMEMAIN_SUBTASK) ||
+           (gMain.task == TASK_GAMEOVER && gMain.state == 0);
 }
 
 int Port_Widescreen_IsActive(void) {
