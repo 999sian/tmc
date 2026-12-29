@@ -553,8 +553,14 @@ void DrawChargeBar(void) {
     {
         /* gUnk_080C8F7C is packed USA GBA addresses; resolving them into an EU
          * ROM reads the wrong bytes. Use the blob offsets + the region remap. */
-        static const u32 usaGfxOffsets[4] = { 0x21F20, 0x21FE0, 0x220A0, 0x22160 };
-        DmaSet(3, gGlobalGfxAndPalettes + Port_RemapGfxOffset(usaGfxOffsets[chargeState]), BufferPos, 0x84000030);
+        /* Keep explicit EU offsets for EU-baseline multi-region builds since
+         * Port_RemapGfxOffset() is a no-op there for EU callers. */
+#ifdef EU
+        static const u32 gfxOffsets[4] = { 0x21EE0, 0x21FA0, 0x22060, 0x22120 };
+#else
+        static const u32 gfxOffsets[4] = { 0x21F20, 0x21FE0, 0x220A0, 0x22160 };
+#endif
+        DmaSet(3, gGlobalGfxAndPalettes + Port_RemapGfxOffset(gfxOffsets[chargeState]), BufferPos, 0x84000030);
     }
 #else
     DmaSet(3, gUnk_080C8F7C[chargeState], BufferPos, 0x84000030);
