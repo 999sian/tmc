@@ -1198,7 +1198,11 @@ static int Port_WidescreenRoomShown(void) {
     /* Exclude full-screen modal subtasks (prologue stained-glass cutscene,
      * pause/status screens) so fixed 240px canvases present pillarboxed
      * instead of wrapping their tilemaps in widescreen. */
-    return (gMain.task == TASK_GAME && gMain.substate != GAMEMAIN_SUBTASK) ||
+    /* Exclude only the active full-screen subtask phases (Init/Update/FadeOut),
+     * not Subtask_FadeIn (0) or Subtask_Die (4) while the room is still visible. */
+    const int inFullscreenSubtask = (gMain.substate == GAMEMAIN_SUBTASK) &&
+                                    (gUI.nextToLoad >= 1 && gUI.nextToLoad <= 3);
+    return (gMain.task == TASK_GAME && !inFullscreenSubtask) ||
            (gMain.task == TASK_GAMEOVER && gMain.state == 0);
 }
 
