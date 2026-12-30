@@ -50,6 +50,7 @@ const char* Port_PPU_PresentationModeName(void);
 // SDL upload — needs internal-scale >= 2 to be visible.
 void Port_PPU_CycleFilter(int direction);
 const char* Port_PPU_FilterName(void);
+bool Port_PPU_IsGpuRasterActive(void);
 bool Port_PPU_HasPresentationFilter(void);
 
 // Toggle SDL vsync on the renderer. Used by VBlankIntrWait to disable the

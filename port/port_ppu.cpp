@@ -1148,7 +1148,11 @@ static const char kPpuCoreGlsl[] = {
 static PortGpuRaster* sGpuRaster = nullptr;
 static bool sGpuRasterTried = false;
 static bool sGpuRasterUnavailable = false;
+static bool sGpuRasterActiveLastFrame = false;
 static PortGpuRasterGl* sGlesRaster = nullptr;
+extern "C" bool Port_PPU_IsGpuRasterActive(void) {
+    return sGpuRasterActiveLastFrame;
+}
 static bool sGlesRasterTried = false;
 static bool sGlesRasterUnavailable = false;
 
@@ -1467,6 +1471,7 @@ extern "C" void Port_PPU_PresentFrame(void) {
         } else {
             gpu_ok = Port_PPU_TryGpuRaster();
         }
+        sGpuRasterActiveLastFrame = gpu_ok;
         if (!gpu_ok) {
             /* TryGpuRaster may have run the HDMA per-line callback via
              * prepare_frame before failing; rewind so the CPU render re-runs it
@@ -1881,6 +1886,7 @@ extern "C" void Port_PPU_CycleFilter(int direction) {
         else if (next >= (int)PORT_GPU_FILTER_COUNT)
             next = 0;
         Port_GPU_SetFilter((PortGpuFilter)next);
+        Port_Config_SetGpuFilter(next);
         fprintf(stderr, "GPU filter: %s\n", Port_GPU_FilterName((PortGpuFilter)next));
         return;
     }

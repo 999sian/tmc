@@ -197,7 +197,12 @@ static void DrawRibbonDisplayTab(void) {
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::TextDisabled(gpuActive ? "(CPU fallback)" : "(needs GPU backend)");
+            if (!gpuActive) {
+                ImGui::TextDisabled("(needs GPU backend)");
+            } else {
+                const bool rAct = Port_PPU_IsGpuRasterActive();
+                ImGui::TextDisabled(rAct ? "(active)" : "(CPU fallback)");
+            }
         }
 
         /* GLES compute rasterizer — opt-in fallback for devices without Vulkan.
@@ -222,6 +227,32 @@ static void DrawRibbonDisplayTab(void) {
         StepperRow("CRT filter", "crt",
                    [](char*, size_t) { return Port_PPU_FilterName(); },
                    Port_PPU_CycleFilter);
+
+        if (gpuActive && Port_Config_GetGpuFilter() == 7 /* PORT_GPU_FILTER_HD2D */) {
+            auto Hd2dSlider = [](const char* label, const char* id, float (*getter)(void), void (*setter)(float)) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0); ImGui::Text("  %s", label);
+                ImGui::TableSetColumnIndex(1);
+                float v = getter();
+                ImGui::SetNextItemWidth(160.0f);
+                if (ImGui::SliderFloat(id, &v, 0.0f, 2.0f, "%.2f")) {
+                    setter(v);
+                }
+            };
+            Hd2dSlider("Bloom", "##hd2d_bloom", Port_Config_GetHd2dBloom, Port_Config_SetHd2dBloom);
+            Hd2dSlider("Tilt-shift", "##hd2d_tilt", Port_Config_GetHd2dTiltShift, Port_Config_SetHd2dTiltShift);
+            Hd2dSlider("Sunbeams", "##hd2d_sun", Port_Config_GetHd2dSunbeams, Port_Config_SetHd2dSunbeams);
+            Hd2dSlider("Golden motes", "##hd2d_motes", Port_Config_GetHd2dMotes, Port_Config_SetHd2dMotes);
+            Hd2dSlider("Vignette", "##hd2d_vig", Port_Config_GetHd2dVignette, Port_Config_SetHd2dVignette);
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0); ImGui::Text("  Day/night cycle");
+            ImGui::TableSetColumnIndex(1);
+            bool dn = Port_Config_GetHd2dDayNight();
+            if (ImGui::Checkbox("##hd2d_daynight", &dn)) {
+                Port_Config_SetHd2dDayNight(dn);
+            }
+            RandoUi_HelpTooltip("Gentle 3-minute day / dusk / night ambient tint in outdoor areas only.");
+        }
 
         ImGui::EndTable();
     }

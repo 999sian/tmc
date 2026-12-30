@@ -131,6 +131,7 @@ static constexpr size_t kHd2dFragSpvSize = sizeof(kHd2dFragSpv);
 static constexpr size_t kSharpBilinearFragSpvSize = sizeof(kSharpBilinearFragSpv);
 
 extern "C" uint8_t gMain[];
+extern "C" int Port_Subpix_GetBiome(void);
 
 #if defined(__APPLE__)
 #include "port_gpu_msl_shaders.inl"
@@ -576,6 +577,15 @@ extern "C" bool Port_GPU_ClaimWindow(SDL_Window* window, int fb_width, int fb_he
         }
     }
 
+    /* Apply persisted GPU filter selection from config.json first. */
+    {
+        const int cfgFilter = Port_Config_GetGpuFilter();
+        if ((unsigned)cfgFilter < PORT_GPU_FILTER_COUNT && sFragShaders[cfgFilter]) {
+            sActiveFilter = (PortGpuFilter)cfgFilter;
+        } else if (!sFragShaders[sActiveFilter]) {
+            sActiveFilter = PORT_GPU_FILTER_NONE;
+        }
+    }
     /* TMC_GPU_FILTER env var lets us flip the active filter at startup
      * without rebuilding. Recognised values: "off" (default),
      * "lcd_grid", "scanline", "handheld", "vignette". */
@@ -957,7 +967,33 @@ extern "C" bool Port_GPU_PresentFrame(const uint32_t* fb, int fb_w, int fb_h, in
      * branch covers them all. std140 layout requires 16-byte
      * alignment on a vec2; the trailing pad keeps the struct size
      * aligned. */
-    if (sActiveFilter != PORT_GPU_FILTER_NONE) {
+    if (sActiveFilter == PORT_GPU_FILTER_HD2D) {
+        const float elapsed = (float)SDL_GetTicks() * 0.001f;
+        /* gMain[2] = TASK_GAME (2), gMain[4] = substate (GAMEMAIN_SUBTASK = 7). */
+        const float mode = (gMain[2] == 2 && gMain[4] != 7) ? 0.0f : 1.0f;
+        /* Gentle 3-minute day/dusk/night loop when opted in. */
+        const float rawPhase = elapsed / 180.0f;
+        const float dayPhase = Port_Config_GetHd2dDayNight() ? (rawPhase - (float)(int)rawPhase) : -1.0f;
+        struct {
+            float viewport[2];
+            float extra[2];
+            float tune[4];
+            float mood[4];
+        } u;
+        u.viewport[0] = (float)frameW;
+        u.viewport[1] = (float)frameH;
+        u.extra[0] = elapsed;
+        u.extra[1] = mode;
+        u.tune[0] = Port_Config_GetHd2dBloom();
+        u.tune[1] = Port_Config_GetHd2dTiltShift();
+        u.tune[2] = Port_Config_GetHd2dSunbeams();
+        u.tune[3] = Port_Config_GetHd2dMotes();
+        u.mood[0] = Port_Config_GetHd2dVignette();
+        u.mood[1] = (float)Port_Subpix_GetBiome();
+        u.mood[2] = dayPhase;
+        u.mood[3] = 0.0f;
+        SDL_PushGPUFragmentUniformData(cmd, /*slot_index=*/0, &u, sizeof(u));
+    } else if (sActiveFilter != PORT_GPU_FILTER_NONE) {
         struct {
             float viewport[2];
             float _pad[2];
