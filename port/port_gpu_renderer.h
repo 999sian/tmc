@@ -91,6 +91,8 @@ typedef enum {
     PORT_GPU_FILTER_VIGNETTE,      /* radial corner darkening (Apply_Vignette) */
     PORT_GPU_FILTER_CRT_COMPOSITE, /* 3-tap blur + AG mask + warm tint */
     PORT_GPU_FILTER_CRT_RF,        /* 5-tap blur + AG mask + warm tint + scanlines */
+    PORT_GPU_FILTER_HD2D,          /* linear HDR bloom + tilt-shift DoF + filmic grade + dust */
+    PORT_GPU_FILTER_SHARP_BILINEAR,/* crisp pixels without shimmering at non-integer scales */
     PORT_GPU_FILTER_COUNT
 } PortGpuFilter;
 

@@ -138,6 +138,15 @@ bool sConsoleParity = false;
 bool sDecoupleRender = true;
 /* On-screen FPS/TPS counter overlay (top-right HUD, port_imgui_menu.cpp). */
 bool sShowFps = false;
+/* Selected SDL_GPU presentation filter (default 0 = Off for upstream parity). */
+int sGpuFilter = 0;
+/* Live pure 2D-HD shader tuning sliders (persisted to config.json). */
+float sHd2dBloom = 1.0f;
+float sHd2dTiltShift = 1.0f;
+float sHd2dSunbeams = 1.0f;
+float sHd2dMotes = 1.0f;
+float sHd2dVignette = 1.0f;
+bool sHd2dDayNight = false;
 /* Experimental 3D room view on the SDL_GPU backend (port_voxel.cpp). */
 bool sVoxelView = false;
 bool sVoxelWallFade = true;
@@ -340,6 +349,7 @@ const BoolCfg kBoolCfg[] = {
     { "console_parity", &sConsoleParity, false },
     { "decouple_render", &sDecoupleRender, true },
     { "show_fps", &sShowFps, false },
+    { "hd2d_daynight", &sHd2dDayNight, false },
     { "voxel_view", &sVoxelView, false },
     { "voxel_wall_fade", &sVoxelWallFade, true },
     { "tts_enabled", &sTtsEnabled, false },
@@ -400,6 +410,7 @@ const IntCfg kIntCfg[] = {
     { "rando_heart_color", &sRandoHeartColor, 0 },      { "rando_tricks", &sRandoTricks, 0 },
     { "rando_accessibility", &sRandoAccessibility, 0 }, { "voxel_pitch", &sVoxelPitch, 50 },
     { "menu_nintendo_layout", &sMenuNintendoLayout, 0 },
+    { "gpu_filter", &sGpuFilter, 0 },
 };
 const StrCfg kStrCfg[] = {
     { "upscale_method", &sUpscaleMethod, "nearest" },
@@ -421,6 +432,11 @@ const FloatCfg kFloatCfg[] = {
     { "music_volume", &sMusicVolume, 1.0 },
     { "sfx_volume", &sSfxVolume, 1.0 },
     { "analog_deadzone", &sAnalogDeadzone, 0.30 },
+    { "hd2d_bloom", &sHd2dBloom, 1.0 },
+    { "hd2d_tiltshift", &sHd2dTiltShift, 1.0 },
+    { "hd2d_sunbeams", &sHd2dSunbeams, 1.0 },
+    { "hd2d_motes", &sHd2dMotes, 1.0 },
+    { "hd2d_vignette", &sHd2dVignette, 1.0 },
 };
 const ScaleCfg kScaleCfg[] = {
     { "window_scale", &sScale, 3, 1, 10 },
@@ -972,6 +988,50 @@ extern "C" bool Port_Config_GetShowFps(void) {
 extern "C" void Port_Config_SetShowFps(bool on) {
     sShowFps = on;
     sConfigJson["show_fps"] = on;
+    SaveConfig();
+}
+extern "C" int Port_Config_GetGpuFilter(void) {
+    return sGpuFilter;
+}
+extern "C" void Port_Config_SetGpuFilter(int filter) {
+    sGpuFilter = filter;
+    sConfigJson["gpu_filter"] = filter;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetHd2dBloom(void) { return sHd2dBloom; }
+extern "C" void Port_Config_SetHd2dBloom(float v) {
+    sHd2dBloom = std::max(0.0f, std::min(2.0f, v));
+    sConfigJson["hd2d_bloom"] = sHd2dBloom;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetHd2dTiltShift(void) { return sHd2dTiltShift; }
+extern "C" void Port_Config_SetHd2dTiltShift(float v) {
+    sHd2dTiltShift = std::max(0.0f, std::min(2.0f, v));
+    sConfigJson["hd2d_tiltshift"] = sHd2dTiltShift;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetHd2dSunbeams(void) { return sHd2dSunbeams; }
+extern "C" void Port_Config_SetHd2dSunbeams(float v) {
+    sHd2dSunbeams = std::max(0.0f, std::min(2.0f, v));
+    sConfigJson["hd2d_sunbeams"] = sHd2dSunbeams;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetHd2dMotes(void) { return sHd2dMotes; }
+extern "C" void Port_Config_SetHd2dMotes(float v) {
+    sHd2dMotes = std::max(0.0f, std::min(2.0f, v));
+    sConfigJson["hd2d_motes"] = sHd2dMotes;
+    SaveConfig();
+}
+extern "C" float Port_Config_GetHd2dVignette(void) { return sHd2dVignette; }
+extern "C" void Port_Config_SetHd2dVignette(float v) {
+    sHd2dVignette = std::max(0.0f, std::min(2.0f, v));
+    sConfigJson["hd2d_vignette"] = sHd2dVignette;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetHd2dDayNight(void) { return sHd2dDayNight; }
+extern "C" void Port_Config_SetHd2dDayNight(bool on) {
+    sHd2dDayNight = on;
+    sConfigJson["hd2d_daynight"] = on;
     SaveConfig();
 }
 extern "C" bool Port_Config_GetVoxelView(void) {

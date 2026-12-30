@@ -111,6 +111,12 @@ static const unsigned char kBlur5hFragSpv[] = {
 static const unsigned char kCrtRfP2FragSpv[] = {
 #include "crt_rf_p2.frag.spv.h"
 };
+static const unsigned char kHd2dFragSpv[] = {
+#include "hd2d.frag.spv.h"
+};
+static const unsigned char kSharpBilinearFragSpv[] = {
+#include "sharp_bilinear.frag.spv.h"
+};
 static constexpr size_t kPassthroughVertSpvSize = sizeof(kPassthroughVertSpv);
 static constexpr size_t kPassthroughFragSpvSize = sizeof(kPassthroughFragSpv);
 static constexpr size_t kLcdGridFragSpvSize = sizeof(kLcdGridFragSpv);
@@ -121,9 +127,18 @@ static constexpr size_t kCrtCompositeFragSpvSize = sizeof(kCrtCompositeFragSpv);
 static constexpr size_t kCrtRfFragSpvSize = sizeof(kCrtRfFragSpv);
 static constexpr size_t kBlur5hFragSpvSize = sizeof(kBlur5hFragSpv);
 static constexpr size_t kCrtRfP2FragSpvSize = sizeof(kCrtRfP2FragSpv);
+static constexpr size_t kHd2dFragSpvSize = sizeof(kHd2dFragSpv);
+static constexpr size_t kSharpBilinearFragSpvSize = sizeof(kSharpBilinearFragSpv);
+
+extern "C" uint8_t gMain[];
+extern "C" int Port_Subpix_GetBiome(void);
 
 #if defined(__APPLE__)
 #include "port_gpu_msl_shaders.inl"
+static const unsigned char* kHd2dFragMsl = nullptr;
+static constexpr size_t kHd2dFragMslSize = 0;
+static const unsigned char* kSharpBilinearFragMsl = nullptr;
+static constexpr size_t kSharpBilinearFragMslSize = 0;
 #endif
 
 static SDL_GPUDevice* sDevice = nullptr;
@@ -312,6 +327,10 @@ extern "C" bool Port_GPU_Init(SDL_Window* window) {
           TMC_GPU_SHADER_SIZE(kCrtCompositeFragMslSize, kCrtCompositeFragSpvSize), 1, "crt_composite" },
         { TMC_GPU_SHADER_CODE(kCrtRfP2FragMsl, kCrtRfP2FragSpv),
           TMC_GPU_SHADER_SIZE(kCrtRfP2FragMslSize, kCrtRfP2FragSpvSize), 1, "crt_rf_p2" },
+        { TMC_GPU_SHADER_CODE(kHd2dFragMsl, kHd2dFragSpv),
+          TMC_GPU_SHADER_SIZE(kHd2dFragMslSize, kHd2dFragSpvSize), 1, "hd2d" },
+        { TMC_GPU_SHADER_CODE(kSharpBilinearFragMsl, kSharpBilinearFragSpv),
+          TMC_GPU_SHADER_SIZE(kSharpBilinearFragMslSize, kSharpBilinearFragSpvSize), 1, "sharp_bilinear" },
     };
     /* Prepass spec — same layout. nullptr code = single-pass filter. */
     struct {
@@ -328,8 +347,14 @@ extern "C" bool Port_GPU_Init(SDL_Window* window) {
         { nullptr, 0, 0, nullptr }, /* CRT_COMPOSITE */
         { TMC_GPU_SHADER_CODE(kBlur5hFragMsl, kBlur5hFragSpv),
           TMC_GPU_SHADER_SIZE(kBlur5hFragMslSize, kBlur5hFragSpvSize), 0, "blur5h" }, /* CRT_RF */
+        { nullptr, 0, 0, nullptr }, /* HD2D           */
+        { nullptr, 0, 0, nullptr }, /* SHARP_BILINEAR */
     };
     for (int i = 0; i < PORT_GPU_FILTER_COUNT; ++i) {
+        if (!fragSpec[i].code || fragSpec[i].size == 0) {
+            sFragShaders[i] = nullptr;
+            continue;
+        }
         SDL_GPUShaderCreateInfo fci = {};
         fci.code_size = fragSpec[i].size;
         fci.code = fragSpec[i].code;
@@ -464,6 +489,10 @@ extern "C" bool Port_GPU_ClaimWindow(SDL_Window* window, int fb_width, int fb_he
 
         /* Main pipelines (target = swapchain). */
         for (int i = 0; i < PORT_GPU_FILTER_COUNT; ++i) {
+            if (!sFragShaders[i]) {
+                sPipelines[i] = nullptr;
+                continue;
+            }
             SDL_GPUGraphicsPipelineCreateInfo gpci = {};
             gpci.vertex_shader = sVertShader;
             gpci.fragment_shader = sFragShaders[i];
@@ -548,11 +577,22 @@ extern "C" bool Port_GPU_ClaimWindow(SDL_Window* window, int fb_width, int fb_he
         }
     }
 
+    /* Apply persisted GPU filter selection from config.json first. */
+    {
+        const int cfgFilter = Port_Config_GetGpuFilter();
+        if ((unsigned)cfgFilter < PORT_GPU_FILTER_COUNT && sFragShaders[cfgFilter]) {
+            sActiveFilter = (PortGpuFilter)cfgFilter;
+        } else if (!sFragShaders[sActiveFilter]) {
+            sActiveFilter = PORT_GPU_FILTER_NONE;
+        }
+    }
     /* TMC_GPU_FILTER env var lets us flip the active filter at startup
      * without rebuilding. Recognised values: "off" (default),
      * "lcd_grid", "scanline", "handheld", "vignette". */
     if (const char* f = std::getenv("TMC_GPU_FILTER")) {
-        if (std::strcmp(f, "lcd_grid") == 0)
+        if (std::strcmp(f, "off") == 0)
+            sActiveFilter = PORT_GPU_FILTER_NONE;
+        else if (std::strcmp(f, "lcd_grid") == 0)
             sActiveFilter = PORT_GPU_FILTER_LCD_GRID;
         else if (std::strcmp(f, "scanline") == 0)
             sActiveFilter = PORT_GPU_FILTER_SCANLINE;
@@ -564,6 +604,13 @@ extern "C" bool Port_GPU_ClaimWindow(SDL_Window* window, int fb_width, int fb_he
             sActiveFilter = PORT_GPU_FILTER_CRT_COMPOSITE;
         else if (std::strcmp(f, "crt_rf") == 0)
             sActiveFilter = PORT_GPU_FILTER_CRT_RF;
+        else if (std::strcmp(f, "hd2d") == 0)
+            sActiveFilter = PORT_GPU_FILTER_HD2D;
+        else if (std::strcmp(f, "sharp_bilinear") == 0)
+            sActiveFilter = PORT_GPU_FILTER_SHARP_BILINEAR;
+        if (sActiveFilter != PORT_GPU_FILTER_NONE && !sFragShaders[sActiveFilter]) {
+            sActiveFilter = PORT_GPU_FILTER_NONE;
+        }
         if (sActiveFilter != PORT_GPU_FILTER_NONE) {
             std::fprintf(stderr, "[gpu] filter at startup: %s\n", Port_GPU_FilterName(sActiveFilter));
         }
@@ -867,7 +914,9 @@ extern "C" bool Port_GPU_PresentFrame(const uint32_t* fb, int fb_w, int fb_h, in
     /* When a prepass ran, the main pass reads the blurred intermediate
      * instead of the raw GBA framebuffer. */
     tsb.texture = hasPrepass ? sIntermediateTex : sSourceTexture;
-    tsb.sampler = sUseNearest ? sSamplerNearest : sSamplerLinear;
+    tsb.sampler = (sActiveFilter == PORT_GPU_FILTER_SHARP_BILINEAR || sActiveFilter == PORT_GPU_FILTER_HD2D)
+                      ? sSamplerLinear
+                      : (sUseNearest ? sSamplerNearest : sSamplerLinear);
 
     /* Blurred-frame backdrop: when bg fill is BLURRED_FRAME and the
      * aspect mode adds pillarbox bars (stage > frame in either axis),
@@ -918,7 +967,33 @@ extern "C" bool Port_GPU_PresentFrame(const uint32_t* fb, int fb_w, int fb_h, in
      * branch covers them all. std140 layout requires 16-byte
      * alignment on a vec2; the trailing pad keeps the struct size
      * aligned. */
-    if (sActiveFilter != PORT_GPU_FILTER_NONE) {
+    if (sActiveFilter == PORT_GPU_FILTER_HD2D) {
+        const float elapsed = (float)SDL_GetTicks() * 0.001f;
+        /* gMain[2] = TASK_GAME (2), gMain[4] = substate (GAMEMAIN_SUBTASK = 7). */
+        const float mode = (gMain[2] == 2 && gMain[4] != 7) ? 0.0f : 1.0f;
+        /* Gentle 3-minute day/dusk/night loop when opted in. */
+        const float rawPhase = elapsed / 180.0f;
+        const float dayPhase = Port_Config_GetHd2dDayNight() ? (rawPhase - (float)(int)rawPhase) : -1.0f;
+        struct {
+            float viewport[2];
+            float extra[2];
+            float tune[4];
+            float mood[4];
+        } u;
+        u.viewport[0] = (float)frameW;
+        u.viewport[1] = (float)frameH;
+        u.extra[0] = elapsed;
+        u.extra[1] = mode;
+        u.tune[0] = Port_Config_GetHd2dBloom();
+        u.tune[1] = Port_Config_GetHd2dTiltShift();
+        u.tune[2] = Port_Config_GetHd2dSunbeams();
+        u.tune[3] = Port_Config_GetHd2dMotes();
+        u.mood[0] = Port_Config_GetHd2dVignette();
+        u.mood[1] = (float)Port_Subpix_GetBiome();
+        u.mood[2] = dayPhase;
+        u.mood[3] = 0.0f;
+        SDL_PushGPUFragmentUniformData(cmd, /*slot_index=*/0, &u, sizeof(u));
+    } else if (sActiveFilter != PORT_GPU_FILTER_NONE) {
         struct {
             float viewport[2];
             float _pad[2];
@@ -928,7 +1003,9 @@ extern "C" bool Port_GPU_PresentFrame(const uint32_t* fb, int fb_w, int fb_h, in
          * up with the actual draw area. */
         u.viewport[0] = (float)frameW;
         u.viewport[1] = (float)frameH;
-        u._pad[0] = u._pad[1] = 0.0f;
+        u._pad[0] = (float)SDL_GetTicks() * 0.001f;
+        /* gMain[2] = TASK_GAME (2), gMain[4] = substate (GAMEMAIN_SUBTASK = 7). */
+        u._pad[1] = (gMain[2] == 2 && gMain[4] != 7) ? 0.0f : 1.0f;
         SDL_PushGPUFragmentUniformData(cmd, /*slot_index=*/0, &u, sizeof(u));
     }
 
@@ -1121,7 +1198,7 @@ extern "C" bool Port_GPU_SetVSync(bool enabled) {
 
 extern "C" void Port_GPU_SetFilter(PortGpuFilter f) {
     if ((unsigned)f < PORT_GPU_FILTER_COUNT)
-        sActiveFilter = f;
+        sActiveFilter = sPipelines[f] ? f : PORT_GPU_FILTER_NONE;
 }
 extern "C" PortGpuFilter Port_GPU_GetFilter(void) {
     return sActiveFilter;
@@ -1142,6 +1219,10 @@ extern "C" const char* Port_GPU_FilterName(PortGpuFilter f) {
             return "CRT Composite (GPU)";
         case PORT_GPU_FILTER_CRT_RF:
             return "CRT RF (GPU)";
+        case PORT_GPU_FILTER_HD2D:
+            return "HD-2D (GPU)";
+        case PORT_GPU_FILTER_SHARP_BILINEAR:
+            return "Sharp Bilinear (GPU)";
         default:
             return "?";
     }
