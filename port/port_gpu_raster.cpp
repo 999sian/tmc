@@ -86,6 +86,7 @@ struct RasterParams {
     int32_t wsbase[4];   /* per-BG shadow_base_tile (<0 = none) */
     int32_t subpix[4];   /* enabled(0/1), cam_sub_x, cam_sub_y, packed dx/dy/bgflags */
     int32_t bgscroll[4]; /* latched bg1_x, bg1_y, bg2_x, bg2_y */
+    int32_t bg3sub[4];   /* bg3_tracks, bg3_x, bg3_y, (bg3_sub_x | bg3_sub_y<<8) */
     uint32_t oamsub[64]; /* 128 sprites, 2 per u32: (subX | (subY << 8)) */
     uint32_t oamworld[4];  /* 1 bit per sprite: 1 = world entity/shadow, 0 = HUD */
     uint32_t oamycarry[4]; /* 1 bit per sprite: 1 = carry from (y.LO + z.LO) */
@@ -390,6 +391,10 @@ static bool record_frame(PortGpuRaster* r, const PortGpuRasterFrame* f, SDL_GPUC
     p.bgscroll[1] = f->bg1_scroll_y;
     p.bgscroll[2] = f->bg2_scroll_x;
     p.bgscroll[3] = f->bg2_scroll_y;
+    p.bg3sub[0] = f->bg3_tracks_cam ? 1 : 0;
+    p.bg3sub[1] = f->bg3_scroll_x;
+    p.bg3sub[2] = f->bg3_scroll_y;
+    p.bg3sub[3] = (f->bg3_sub_x & 0xFF) | ((f->bg3_sub_y & 0xFF) << 8);
     if (f->subpixel_enabled && f->oam_sub_x && f->oam_sub_y) {
         for (int i = 0; i < 64; ++i) {
             const int i0 = i * 2;

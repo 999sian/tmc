@@ -38,6 +38,8 @@ layout(set = 3, binding = 0, std140) uniform Params {
     ivec4 subpix;
     /* bgscroll: VBlank-latched bg1_x, bg1_y, bg2_x, bg2_y synced with OAM. */
     ivec4 bgscroll;
+    /* bg3sub: x=tracks_cloud(0/1), y=bg3_x, z=bg3_y, w=(bg3_sub_x | bg3_sub_y<<8). */
+    ivec4 bg3sub;
     /* oamsub: 128 sprites packed as 2x16-bit (subX | (subY << 8)) per uint. */
     uvec4 oamsub[16];
     /* oamworld: 1 bit per sprite (1 = world entity/shadow, 0 = HUD). */

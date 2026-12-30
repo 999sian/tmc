@@ -73,6 +73,11 @@ s16 gPortBg2ScrollXLatched = 0;
 s16 gPortBg2ScrollYLatched = 0;
 u8 gPortBg1TracksCam = 0;
 u8 gPortBg2TracksCam = 0;
+u8 gPortBg3TracksCam = 0;
+s16 gPortBg3ScrollXLatched = 0;
+s16 gPortBg3ScrollYLatched = 0;
+u8 gPortBg3SubXLatched = 0;
+u8 gPortBg3SubYLatched = 0;
 s16 gPortOamScrollDeltaX = 0;
 s16 gPortOamScrollDeltaY = 0;
 extern s16 gPortScrollSubX;
@@ -80,12 +85,26 @@ extern s16 gPortScrollSubY;
 static void Port_Subpix_UpdateBgState(void) {
     const s32 roomOffX = (gRoomControls.scroll_x - gRoomControls.origin_x) & 0xf;
     const s32 roomOffY = ((gRoomControls.scroll_y - gRoomControls.origin_y) & 0xf) + 8;
+    const s16 cloudOffX = (s16)(gRoomControls.scroll_x + gRoomControls.bg3OffsetX.HALF.HI);
+    const s16 cloudOffY = (s16)(gRoomControls.scroll_y + gRoomControls.bg3OffsetY.HALF.HI);
     gPortBg1ScrollXLatched = (s16)gScreen.bg1.xOffset;
     gPortBg1ScrollYLatched = (s16)gScreen.bg1.yOffset;
     gPortBg2ScrollXLatched = (s16)gScreen.bg2.xOffset;
     gPortBg2ScrollYLatched = (s16)gScreen.bg2.yOffset;
     gPortBg1TracksCam = (gScreen.bg1.xOffset == roomOffX && gScreen.bg1.yOffset == roomOffY) ? 1 : 0;
     gPortBg2TracksCam = (gScreen.bg2.xOffset == roomOffX && gScreen.bg2.yOffset == roomOffY) ? 1 : 0;
+    gPortBg3ScrollXLatched = (s16)gScreen.bg3.xOffset;
+    gPortBg3ScrollYLatched = (s16)gScreen.bg3.yOffset;
+    if ((gScreen.lcd.displayControl & DISPCNT_BG3_ON) &&
+        gScreen.bg3.xOffset == cloudOffX && gScreen.bg3.yOffset == cloudOffY) {
+        gPortBg3TracksCam = 1;
+        gPortBg3SubXLatched = (u8)(((u32)(u16)gRoomControls.bg3OffsetX.HALF.LO >> 8) & 0xFFu);
+        gPortBg3SubYLatched = (u8)(((u32)(u16)gRoomControls.bg3OffsetY.HALF.LO >> 8) & 0xFFu);
+    } else {
+        gPortBg3TracksCam = 0;
+        gPortBg3SubXLatched = 0;
+        gPortBg3SubYLatched = 0;
+    }
 }
 void Port_Subpix_ClearBuild(void) {
     memset(gPortOamSubXBuild, 0, sizeof(gPortOamSubXBuild));
