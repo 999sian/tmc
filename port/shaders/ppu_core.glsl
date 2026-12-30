@@ -133,10 +133,20 @@ uint bg_text_pixel(int bg, int x, int line, out uint pal_index) {
     if (params.subpix.x != 0 && gPpuScale > 1 && bg == 3 && params.bg3sub.x != 0) {
         int b3_sx = params.bg3sub.w & 0xFF;
         int b3_sy = (params.bg3sub.w >> 8) & 0xFF;
-        int sub_ox = (gSubX * 256) / gPpuScale + b3_sx + params.subpix.y;
-        int sub_oy = (gSubY * 256) / gPpuScale + b3_sy + params.subpix.z;
+        /* mode 1 = BG3 cloud overlay (add cam_sub), mode 2 = parallax (already absolute). */
+        int add_cx = (params.bg3sub.x == 1) ? params.subpix.y : 0;
+        int add_cy = (params.bg3sub.x == 1) ? params.subpix.z : 0;
+        int sub_ox = (gSubX * 256) / gPpuScale + b3_sx + add_cx;
+        int sub_oy = (gSubY * 256) / gPpuScale + b3_sy + add_cy;
         src_y = ((((eff_line + (params.bg3sub.z & 0x1FF)) << 8) + sub_oy) >> 8) & (map_h * 8 - 1);
         src_x = ((((eff_x + (params.bg3sub.y & 0x1FF)) << 8) + sub_ox) >> 8) & (map_w * 8 - 1);
+    } else if (params.subpix.x != 0 && gPpuScale > 1 && bg == 1 && params.bg3sub.x == 2) {
+        int b1_sx = (params.bg3sub.w >> 16) & 0xFF;
+        int b1_sy = (params.bg3sub.w >> 24) & 0xFF;
+        int sub_ox = (gSubX * 256) / gPpuScale + b1_sx;
+        int sub_oy = (gSubY * 256) / gPpuScale + b1_sy;
+        src_y = ((((eff_line + (params.bgscroll.y & 0x1FF)) << 8) + sub_oy) >> 8) & (map_h * 8 - 1);
+        src_x = ((((eff_x + (params.bgscroll.x & 0x1FF)) << 8) + sub_ox) >> 8) & (map_w * 8 - 1);
     } else if (params.subpix.x != 0 && gPpuScale > 1 && (bg == 1 || bg == 2)) {
         bool bg_tracks = (bg == 1) ? ((params.subpix.w & 0x10000) != 0)
                                    : ((params.subpix.w & 0x20000) != 0);

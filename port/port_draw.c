@@ -78,10 +78,22 @@ s16 gPortBg3ScrollXLatched = 0;
 s16 gPortBg3ScrollYLatched = 0;
 u8 gPortBg3SubXLatched = 0;
 u8 gPortBg3SubYLatched = 0;
+static u8 sParallaxPending = 0;
+static u8 sParallaxBg1SubX = 0, sParallaxBg1SubY = 0;
+static u8 sParallaxBg3SubX = 0, sParallaxBg3SubY = 0;
+u8 gPortBg1SubXLatched = 0;
+u8 gPortBg1SubYLatched = 0;
 s16 gPortOamScrollDeltaX = 0;
 s16 gPortOamScrollDeltaY = 0;
 extern s16 gPortScrollSubX;
 extern s16 gPortScrollSubY;
+void Port_Subpix_SetParallax(u8 bg1SubX, u8 bg1SubY, u8 bg3SubX, u8 bg3SubY) {
+    sParallaxPending = 1;
+    sParallaxBg1SubX = bg1SubX;
+    sParallaxBg1SubY = bg1SubY;
+    sParallaxBg3SubX = bg3SubX;
+    sParallaxBg3SubY = bg3SubY;
+}
 static void Port_Subpix_UpdateBgState(void) {
     const s32 roomOffX = (gRoomControls.scroll_x - gRoomControls.origin_x) & 0xf;
     const s32 roomOffY = ((gRoomControls.scroll_y - gRoomControls.origin_y) & 0xf) + 8;
@@ -95,8 +107,19 @@ static void Port_Subpix_UpdateBgState(void) {
     gPortBg2ScrollYLatched = (s16)gScreen.bg2.yOffset;
     gPortBg1TracksCam = (gScreen.bg1.xOffset == roomOffX && gScreen.bg1.yOffset == roomOffY) ? 1 : 0;
     gPortBg2TracksCam = (gScreen.bg2.xOffset == roomOffX && gScreen.bg2.yOffset == roomOffY) ? 1 : 0;
-    if ((gScreen.lcd.displayControl & DISPCNT_BG3_ON) &&
-        cloudDx >= -4 && cloudDx <= 4 && cloudDy >= -4 && cloudDy <= 4) {
+    gPortBg1SubXLatched = 0;
+    gPortBg1SubYLatched = 0;
+    if (sParallaxPending) {
+        sParallaxPending = 0;
+        gPortBg3TracksCam = 2; /* parallax mode: use bg1/bg3 explicit residuals */
+        gPortBg3ScrollXLatched = (s16)gScreen.bg3.xOffset;
+        gPortBg3ScrollYLatched = (s16)gScreen.bg3.yOffset;
+        gPortBg1SubXLatched = sParallaxBg1SubX;
+        gPortBg1SubYLatched = sParallaxBg1SubY;
+        gPortBg3SubXLatched = sParallaxBg3SubX;
+        gPortBg3SubYLatched = sParallaxBg3SubY;
+    } else if ((gScreen.lcd.displayControl & DISPCNT_BG3_ON) &&
+               cloudDx >= -4 && cloudDx <= 4 && cloudDy >= -4 && cloudDy <= 4) {
         gPortBg3TracksCam = 1;
         /* Use cloudOffX/Y directly so BG3 stays in exact phase with scroll_x/y + cam_sub. */
         gPortBg3ScrollXLatched = cloudOffX;

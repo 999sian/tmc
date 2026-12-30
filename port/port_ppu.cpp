@@ -1394,6 +1394,8 @@ static bool Port_PPU_TryGpuRaster(void) {
                 extern int16_t gPortBg3ScrollYLatched;
                 extern uint8_t gPortBg3SubXLatched;
                 extern uint8_t gPortBg3SubYLatched;
+                extern uint8_t gPortBg1SubXLatched;
+                extern uint8_t gPortBg1SubYLatched;
                 extern int16_t gPortOamScrollDeltaX;
                 extern int16_t gPortOamScrollDeltaY;
                 sf.subpixel_enabled = true;
@@ -1405,11 +1407,13 @@ static bool Port_PPU_TryGpuRaster(void) {
                 sf.bg2_scroll_y = gPortBg2ScrollYLatched;
                 sf.bg1_tracks_cam = gPortBg1TracksCam != 0;
                 sf.bg2_tracks_cam = gPortBg2TracksCam != 0;
-                sf.bg3_tracks_cam = gPortBg3TracksCam != 0;
+                sf.bg3_tracks_mode = gPortBg3TracksCam;
                 sf.bg3_scroll_x = gPortBg3ScrollXLatched;
                 sf.bg3_scroll_y = gPortBg3ScrollYLatched;
                 sf.bg3_sub_x = gPortBg3SubXLatched;
                 sf.bg3_sub_y = gPortBg3SubYLatched;
+                sf.bg1_sub_x = gPortBg1SubXLatched;
+                sf.bg1_sub_y = gPortBg1SubYLatched;
                 sf.oam_scroll_dx = gPortOamScrollDeltaX;
                 sf.oam_scroll_dy = gPortOamScrollDeltaY;
                 sf.oam_sub_x = gPortOamSubX;

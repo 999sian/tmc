@@ -391,10 +391,11 @@ static bool record_frame(PortGpuRaster* r, const PortGpuRasterFrame* f, SDL_GPUC
     p.bgscroll[1] = f->bg1_scroll_y;
     p.bgscroll[2] = f->bg2_scroll_x;
     p.bgscroll[3] = f->bg2_scroll_y;
-    p.bg3sub[0] = f->bg3_tracks_cam ? 1 : 0;
+    p.bg3sub[0] = (int32_t)f->bg3_tracks_mode;
     p.bg3sub[1] = f->bg3_scroll_x;
     p.bg3sub[2] = f->bg3_scroll_y;
-    p.bg3sub[3] = (f->bg3_sub_x & 0xFF) | ((f->bg3_sub_y & 0xFF) << 8);
+    p.bg3sub[3] = (f->bg3_sub_x & 0xFF) | ((f->bg3_sub_y & 0xFF) << 8) |
+                  ((f->bg1_sub_x & 0xFF) << 16) | ((f->bg1_sub_y & 0xFF) << 24);
     if (f->subpixel_enabled && f->oam_sub_x && f->oam_sub_y) {
         for (int i = 0; i < 64; ++i) {
             const int i0 = i * 2;

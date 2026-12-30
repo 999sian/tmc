@@ -77,11 +77,13 @@ typedef struct PortGpuRasterFrame {
     int32_t oam_scroll_dy;    /* (gOAMControls._6 - scroll_y) frame-lag delta */
     bool bg1_tracks_cam;      /* true when BG1 scroll matches room camera 1:1 */
     bool bg2_tracks_cam;      /* true when BG2 scroll matches room camera 1:1 */
-    bool bg3_tracks_cam;      /* true when BG3 cloud overlay uses bg3OffsetX/Y */
+    uint8_t bg3_tracks_mode;  /* 0=off, 1=BG3 cloud overlay, 2=BG1/BG3 parallax */
     int32_t bg3_scroll_x;     /* VBlank-latched BG3HOFS */
     int32_t bg3_scroll_y;     /* VBlank-latched BG3VOFS */
-    int32_t bg3_sub_x;        /* Q0.8 bg3OffsetX residual (0..255) */
-    int32_t bg3_sub_y;        /* Q0.8 bg3OffsetY residual (0..255) */
+    int32_t bg3_sub_x;        /* Q0.8 BG3 residual (0..255) */
+    int32_t bg3_sub_y;        /* Q0.8 BG3 residual (0..255) */
+    int32_t bg1_sub_x;        /* Q0.8 BG1 parallax residual (mode 2) */
+    int32_t bg1_sub_y;        /* Q0.8 BG1 parallax residual (mode 2) */
     const uint8_t* oam_sub_x;     /* 128 entries, Q0.8 sprite residual (may be NULL) */
     const uint8_t* oam_sub_y;     /* 128 entries, Q0.8 sprite residual (may be NULL) */
     const uint8_t* oam_sub_world; /* 128 entries, 1 = world entity/shadow, 0 = HUD */
