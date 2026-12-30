@@ -82,7 +82,8 @@ static void DrawRibbonSavesTab(void) {
     const int autoBase = Port_QuickSave_AutoSlotBase();
     if (ImGui::BeginTable("##quicksaves_table", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn(TR(PORT_STR_COL_SLOT), ImGuiTableColumnFlags_WidthFixed, 80.0f);
-        ImGui::TableSetupColumn(TR(PORT_STR_COL_ACTIONS), ImGuiTableColumnFlags_WidthFixed, 140.0f);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_ACTIONS), ImGuiTableColumnFlags_WidthFixed,
+                                130.0f * ImGui::GetIO().FontGlobalScale);
         ImGui::TableSetupColumn(TR(PORT_STR_COL_TIMESTAMP), ImGuiTableColumnFlags_WidthStretch);
 
         for (int s = 0; s < n; ++s) {

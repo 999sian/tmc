@@ -28,7 +28,7 @@ static void DrawRibbonDisplayTab(void) {
     const bool gpuActive = Port_GPU_IsActive();
 
     if (ImGui::BeginTable("##display_settings_table", 2, ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 190.0f);
+        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 185.0f * ImGui::GetIO().FontGlobalScale);
         ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
 
         StepperRow(TR(PORT_STR_OVERLAY_LANGUAGE), "uilang",

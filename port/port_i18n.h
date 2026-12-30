@@ -234,6 +234,9 @@ const char* Port_I18n_LanguageName(PortUiLang lang);
 /* O(1) localized string lookup with automatic English fallback. */
 const char* Port_I18n_Get(PortStrId id);
 
+/* Invalidate cached SDL system locale (call on SDL_EVENT_LOCALE_CHANGED). */
+void Port_I18n_InvalidateLocaleCache(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -359,6 +359,8 @@ extern "C" bool Port_ImGui_WantsMouse(void) {
     return sImGuiInited && ImGui::GetIO().WantCaptureMouse;
 }
 extern "C" void Port_ImGui_HandleEvent(const SDL_Event* event) {
+    if (event->type == SDL_EVENT_LOCALE_CHANGED)
+        Port_I18n_InvalidateLocaleCache();
     if (!sImGuiInited)
         return;
     ImGui_ImplSDL3_ProcessEvent(event);

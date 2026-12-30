@@ -414,6 +414,13 @@ static const char* const sLangFr[PORT_STR_COUNT] = {
     "Tout###warpLet",
 };
 
+static bool sLocaleCached = false;
+static PortUiLang sCachedLocaleLang = PORT_UI_LANG_EN;
+
+extern "C" void Port_I18n_InvalidateLocaleCache(void) {
+    sLocaleCached = false;
+}
+
 static PortUiLang DetectAutoLanguage(void) {
     /* First respect explicit in-game language preference (2 = French on TMC). */
     const int pref = Port_Config_PreferredLanguage();
@@ -421,6 +428,9 @@ static PortUiLang DetectAutoLanguage(void) {
         return PORT_UI_LANG_FR;
     if (pref == 1)
         return PORT_UI_LANG_EN;
+
+    if (sLocaleCached)
+        return sCachedLocaleLang;
 
 #ifndef TMC_N64
     int count = 0;
@@ -440,10 +450,14 @@ static PortUiLang DetectAutoLanguage(void) {
             }
         }
         SDL_free(locales);
-        return detected;
+        sCachedLocaleLang = detected;
+        sLocaleCached = true;
+        return sCachedLocaleLang;
     }
 #endif
-    return PORT_UI_LANG_EN;
+    sCachedLocaleLang = PORT_UI_LANG_EN;
+    sLocaleCached = true;
+    return sCachedLocaleLang;
 }
 
 extern "C" PortUiLang Port_I18n_GetLanguage(void) {
