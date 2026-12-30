@@ -368,9 +368,24 @@ static void Port_PPU_ComputeViewportRects(int outW, int outH, int fbW, int fbH, 
             break;
     }
     Port_PPU_FitAspectRect(outW, outH, aspW, aspH, stageX, stageY, stageW, stageH);
-    // Inside the stage, fit the GBA frame at its native 3:2.
+    // Inside the stage, fit the GBA frame at its native 3:2 (or strict integer multiple).
     int fx, fy, fw, fh;
-    Port_PPU_FitAspectRect(*stageW, *stageH, FW, FH, &fx, &fy, &fw, &fh);
+    if (Port_Config_GetIntegerScaling()) {
+        /* Callers already pass native frame dimensions (presentW/presentH). */
+        const int kw = FW > 0 ? (*stageW / FW) : 0;
+        const int kh = FH > 0 ? (*stageH / FH) : 0;
+        const int k = (kw < kh) ? kw : kh;
+        if (k >= 1) {
+            fw = FW * k;
+            fh = FH * k;
+            fx = (*stageW - fw) / 2;
+            fy = (*stageH - fh) / 2;
+        } else {
+            Port_PPU_FitAspectRect(*stageW, *stageH, FW, FH, &fx, &fy, &fw, &fh);
+        }
+    } else {
+        Port_PPU_FitAspectRect(*stageW, *stageH, FW, FH, &fx, &fy, &fw, &fh);
+    }
     *frameX = *stageX + fx;
     *frameY = *stageY + fy;
     *frameW = fw;
