@@ -87,21 +87,26 @@ static void Port_Subpix_UpdateBgState(void) {
     const s32 roomOffY = ((gRoomControls.scroll_y - gRoomControls.origin_y) & 0xf) + 8;
     const s16 cloudOffX = (s16)(gRoomControls.scroll_x + gRoomControls.bg3OffsetX.HALF.HI);
     const s16 cloudOffY = (s16)(gRoomControls.scroll_y + gRoomControls.bg3OffsetY.HALF.HI);
+    const s16 cloudDx = (s16)(gScreen.bg3.xOffset - cloudOffX);
+    const s16 cloudDy = (s16)(gScreen.bg3.yOffset - cloudOffY);
     gPortBg1ScrollXLatched = (s16)gScreen.bg1.xOffset;
     gPortBg1ScrollYLatched = (s16)gScreen.bg1.yOffset;
     gPortBg2ScrollXLatched = (s16)gScreen.bg2.xOffset;
     gPortBg2ScrollYLatched = (s16)gScreen.bg2.yOffset;
     gPortBg1TracksCam = (gScreen.bg1.xOffset == roomOffX && gScreen.bg1.yOffset == roomOffY) ? 1 : 0;
     gPortBg2TracksCam = (gScreen.bg2.xOffset == roomOffX && gScreen.bg2.yOffset == roomOffY) ? 1 : 0;
-    gPortBg3ScrollXLatched = (s16)gScreen.bg3.xOffset;
-    gPortBg3ScrollYLatched = (s16)gScreen.bg3.yOffset;
     if ((gScreen.lcd.displayControl & DISPCNT_BG3_ON) &&
-        gScreen.bg3.xOffset == cloudOffX && gScreen.bg3.yOffset == cloudOffY) {
+        cloudDx >= -4 && cloudDx <= 4 && cloudDy >= -4 && cloudDy <= 4) {
         gPortBg3TracksCam = 1;
+        /* Use cloudOffX/Y directly so BG3 stays in exact phase with scroll_x/y + cam_sub. */
+        gPortBg3ScrollXLatched = cloudOffX;
+        gPortBg3ScrollYLatched = cloudOffY;
         gPortBg3SubXLatched = (u8)(((u32)(u16)gRoomControls.bg3OffsetX.HALF.LO >> 8) & 0xFFu);
         gPortBg3SubYLatched = (u8)(((u32)(u16)gRoomControls.bg3OffsetY.HALF.LO >> 8) & 0xFFu);
     } else {
         gPortBg3TracksCam = 0;
+        gPortBg3ScrollXLatched = (s16)gScreen.bg3.xOffset;
+        gPortBg3ScrollYLatched = (s16)gScreen.bg3.yOffset;
         gPortBg3SubXLatched = 0;
         gPortBg3SubYLatched = 0;
     }
