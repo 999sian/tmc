@@ -27,10 +27,11 @@ float luma(vec3 c) {
 vec2 sharpUv(vec2 uv, vec2 texSize, vec2 viewSize) {
     vec2 scale = max(viewSize / max(texSize, vec2(1.0)), vec2(1.0));
     vec2 texel = uv * texSize;
-    vec2 texelCenter = floor(texel) + 0.5;
-    vec2 dist = texel - texelCenter;
-    vec2 clamped = clamp(dist * scale, -0.5, 0.5);
-    return (texelCenter + clamped) / texSize;
+    vec2 texelFloor = floor(texel);
+    vec2 centerDist = texel - texelFloor - 0.5;
+    vec2 regionRange = 0.5 - 0.5 / scale;
+    vec2 sharp = (centerDist - clamp(centerDist, -regionRange, regionRange)) * scale + 0.5;
+    return (texelFloor + sharp) / texSize;
 }
 
 // Selective highlight extraction so dirt, straw roofs, and UI text stay clean.
@@ -58,7 +59,7 @@ float dustLayer(vec2 uv, float t, float scale, float speed) {
     vec2 offset = vec2(hash21(id + 13.7), hash21(id + 29.3)) - 0.5;
     float d = length(f - offset * 0.45);
     float twinkle = 0.45 + 0.55 * sin(t * 1.8 + h * 40.0);
-    return smoothstep(0.15, 0.0, d) * twinkle;
+    return (1.0 - smoothstep(0.0, 0.15, d)) * twinkle;
 }
 
 void main() {
@@ -113,7 +114,7 @@ void main() {
     col *= mix(shadowTint, highTint, smoothstep(0.14, 0.86, l));
     // Subtle golden-hour diagonal wash from top-left during gameplay.
     if (isGameplay) {
-        float sunDiag = smoothstep(0.95, 0.05, vTexCoord.x * 0.65 + vTexCoord.y * 0.55);
+        float sunDiag = 1.0 - smoothstep(0.05, 0.95, vTexCoord.x * 0.65 + vTexCoord.y * 0.55);
         float sunMask = smoothstep(0.22, 0.78, l);
         col += vec3(1.0, 0.88, 0.64) * (sunDiag * sunMask * 0.045);
     }
