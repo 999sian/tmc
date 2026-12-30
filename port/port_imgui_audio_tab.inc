@@ -21,7 +21,7 @@ static void DrawRibbonAudioTab(void) {
     {
         float vol = Port_Audio_GetMasterVolume() * 100.0f;
         ImGui::SetNextItemWidth(200.0f);
-        if (ImGui::SliderFloat("Master volume", &vol, 0.0f, 100.0f, "%.0f%%")) {
+        if (ImGui::SliderFloat(TR(PORT_STR_MASTER_VOLUME), &vol, 0.0f, 100.0f, "%.0f%%")) {
             float v = vol / 100.0f;
             Port_Audio_SetMasterVolume(v);
             Port_Config_SetMasterVolume(v);
@@ -31,27 +31,27 @@ static void DrawRibbonAudioTab(void) {
                             "A/B-testing against hardware in GBA-accurate mode.");
         float mvol = Port_Audio_GetMusicVolume() * 100.0f;
         ImGui::SetNextItemWidth(200.0f);
-        if (ImGui::SliderFloat("Music volume", &mvol, 0.0f, 100.0f, "%.0f%%")) {
+        if (ImGui::SliderFloat(TR(PORT_STR_MUSIC_VOLUME), &mvol, 0.0f, 100.0f, "%.0f%%")) {
             float v = mvol / 100.0f;
             Port_Audio_SetMusicVolume(v);
             Port_Config_SetMusicVolume(v);
         }
         ImGui::SameLine();
         bool mMuted = Port_Audio_GetMusicMuted();
-        if (ImGui::Checkbox("Mute music", &mMuted)) {
+        if (ImGui::Checkbox(TR(PORT_STR_MUTE_MUSIC), &mMuted)) {
             Port_Audio_SetMusicMuted(mMuted);
             Port_Config_SetMusicMuted(mMuted);
         }
         float svol = Port_Audio_GetSfxVolume() * 100.0f;
         ImGui::SetNextItemWidth(200.0f);
-        if (ImGui::SliderFloat("SFX volume", &svol, 0.0f, 100.0f, "%.0f%%")) {
+        if (ImGui::SliderFloat(TR(PORT_STR_SFX_VOLUME), &svol, 0.0f, 100.0f, "%.0f%%")) {
             float v = svol / 100.0f;
             Port_Audio_SetSfxVolume(v);
             Port_Config_SetSfxVolume(v);
         }
         ImGui::SameLine();
         bool sMuted = Port_Audio_GetSfxMuted();
-        if (ImGui::Checkbox("Mute SFX", &sMuted)) {
+        if (ImGui::Checkbox(TR(PORT_STR_MUTE_SFX), &sMuted)) {
             Port_Audio_SetSfxMuted(sMuted);
             Port_Config_SetSfxMuted(sMuted);
         }
@@ -59,7 +59,7 @@ static void DrawRibbonAudioTab(void) {
     }
 
     bool gbaAccurate = Port_Audio_IsGbaAccurate();
-    if (ImGui::Checkbox("GBA-accurate audio", &gbaAccurate)) {
+    if (ImGui::Checkbox(TR(PORT_STR_GBA_ACCURATE_AUDIO), &gbaAccurate)) {
         Port_Audio_SetGbaAccurate(gbaAccurate);
     }
     RandoUi_HelpTooltip("On: NEAREST resampling (the hardware's no-interpolation "
@@ -76,13 +76,13 @@ static void DrawRibbonAudioTab(void) {
     ImGui::BeginDisabled(gbaAccurate);
 
     if (ImGui::BeginTable("##audio_enhancements", 2, ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 120.0f);
+        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 145.0f);
         ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch);
 
         // Stereo width
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Stereo width");
+        ImGui::Text("%s", TR(PORT_STR_STEREO_WIDTH));
         ImGui::TableSetColumnIndex(1);
         float width = Port_Audio_GetWidth();
         ImGui::SetNextItemWidth(200.0f);
@@ -97,7 +97,7 @@ static void DrawRibbonAudioTab(void) {
         // Reverb
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Reverb");
+        ImGui::Text("%s", TR(PORT_STR_REVERB));
         ImGui::TableSetColumnIndex(1);
         int reverb = Port_Audio_GetReverbLevel();
         ImGui::SetNextItemWidth(200.0f);
@@ -116,9 +116,7 @@ static void DrawRibbonAudioTab(void) {
     ImGui::EndDisabled();
     ImGui::Separator();
 
-    ImGui::TextWrapped("Per-category SFX mutes. Each toggle suppresses "
-                       "the matching sound IDs at the SoundReq / EnqueueSFX "
-                       "entry points - music and other SFX are untouched.");
+    ImGui::TextWrapped("%s", TR(PORT_STR_SFX_MUTES_DESC));
     ImGui::Separator();
 
     if (ImGui::BeginTable("##sfx_mutes", 2, ImGuiTableFlags_SizingFixedFit)) {

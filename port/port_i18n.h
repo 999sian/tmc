@@ -1,0 +1,161 @@
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum {
+    PORT_UI_LANG_AUTO = 0,
+    PORT_UI_LANG_EN = 1,
+    PORT_UI_LANG_FR = 2,
+    PORT_UI_LANG_COUNT = 3,
+} PortUiLang;
+
+typedef enum {
+    /* Tabs */
+    PORT_STR_TAB_ITEMS,
+    PORT_STR_TAB_DISPLAY,
+    PORT_STR_TAB_SAVES,
+    PORT_STR_TAB_PROFILES,
+    PORT_STR_TAB_EQUIP,
+    PORT_STR_TAB_CONTROLS,
+    PORT_STR_TAB_WARP,
+    PORT_STR_TAB_ENTITIES,
+    PORT_STR_TAB_FLAGS,
+    PORT_STR_TAB_MEMORY,
+    PORT_STR_TAB_RANDOMIZER,
+    PORT_STR_TAB_AUDIO,
+    PORT_STR_TAB_ACCESSIBILITY,
+    PORT_STR_TAB_REBORN,
+    PORT_STR_TAB_PRACTICE,
+    PORT_STR_TAB_MAP_EDITOR,
+    PORT_STR_TAB_ACHIEVEMENTS,
+
+    /* Global chrome & footer */
+    PORT_STR_CLOSE,
+    PORT_STR_SKIP_LAUNCHER,
+    PORT_STR_PAUSE_ON_MENU,
+    PORT_STR_CONFIRM_QUIT,
+    PORT_STR_QUIT_TO_DESKTOP,
+    PORT_STR_RIBBON_MODE,
+    PORT_STR_HOTKEY_TOGGLE_HINT,
+    PORT_STR_HOTKEY_FOOTER_HINT,
+
+    /* Display tab */
+    PORT_STR_OVERLAY_LANGUAGE,
+    PORT_STR_WINDOW_SCALE,
+    PORT_STR_FILTER,
+    PORT_STR_TARGET_FPS,
+    PORT_STR_UNCAPPED,
+    PORT_STR_DECOUPLE_GAME_SPEED,
+    PORT_STR_SHOW_FPS_COUNTER,
+    PORT_STR_VOXEL_VIEW,
+    PORT_STR_INTERNAL_SCALE,
+    PORT_STR_ASPECT_RATIO,
+    PORT_STR_RENDERER,
+    PORT_STR_RESTART_HINT,
+    PORT_STR_GPU_RASTERIZER,
+    PORT_STR_CPU_FALLBACK,
+    PORT_STR_NEEDS_GPU_BACKEND,
+    PORT_STR_BACKGROUND,
+    PORT_STR_CRT_FILTER,
+    PORT_STR_SHADER_PRESET,
+    PORT_STR_OFF,
+    PORT_STR_RESCAN,
+    PORT_STR_WIDESCREEN_WIP,
+    PORT_STR_FULLSCREEN,
+    PORT_STR_HIDE_CURSOR_FS,
+    PORT_STR_VSYNC,
+    PORT_STR_DISCORD_RPC,
+    PORT_STR_GBA_COLOR_CORRECTION,
+    PORT_STR_LCD_PERSISTENCE,
+    PORT_STR_PERSISTENCE_STRENGTH,
+    PORT_STR_HD_DIALOGUE,
+    PORT_STR_WIDESCREEN_MENU_ART,
+    PORT_STR_HOLD_TO_ADVANCE_TEXT,
+
+    /* Audio tab */
+    PORT_STR_MASTER_VOLUME,
+    PORT_STR_MUSIC_VOLUME,
+    PORT_STR_MUTE_MUSIC,
+    PORT_STR_SFX_VOLUME,
+    PORT_STR_MUTE_SFX,
+    PORT_STR_GBA_ACCURATE_AUDIO,
+    PORT_STR_STEREO_WIDTH,
+    PORT_STR_REVERB,
+    PORT_STR_SFX_MUTES_DESC,
+
+    /* Saves tab */
+    PORT_STR_SAVE_QUIT_TITLE,
+    PORT_STR_QUIT_TITLE_NO_SAVE,
+    PORT_STR_CONSOLE_PARITY_MODE,
+    PORT_STR_SAVESTATES_DISABLED_PARITY,
+    PORT_STR_AUTO_SAVE,
+    PORT_STR_INTERVAL_SEC,
+    PORT_STR_AUTO_SAVE_AREA,
+    PORT_STR_COL_SLOT,
+    PORT_STR_COL_ACTIONS,
+    PORT_STR_COL_TIMESTAMP,
+    PORT_STR_SLOT_QUICK,
+    PORT_STR_SAVE,
+    PORT_STR_LOAD,
+    PORT_STR_EMPTY,
+
+    /* Profiles tab */
+    PORT_STR_ACTIVE_PROFILE,
+    PORT_STR_COL_PROFILE_FILE,
+    PORT_STR_COL_STATUS,
+    PORT_STR_STATUS_ACTIVE,
+    PORT_STR_ACTIVATE,
+    PORT_STR_RENAME,
+    PORT_STR_DELETE,
+    PORT_STR_CONFIRM_DELETE,
+    PORT_STR_CANCEL,
+    PORT_STR_NEW_PROFILE,
+
+    /* Accessibility tab */
+    PORT_STR_BACKEND,
+    PORT_STR_ENABLE_TTS,
+    PORT_STR_RATE,
+    PORT_STR_PITCH,
+    PORT_STR_VOLUME,
+    PORT_STR_VOICE,
+    PORT_STR_LANGUAGE,
+    PORT_STR_TEST_VOICE,
+    PORT_STR_STOP,
+    PORT_STR_READ_FOCUS,
+    PORT_STR_SCAN_SURROUNDINGS,
+    PORT_STR_CYCLE_NEXT,
+    PORT_STR_LOOK_AROUND,
+    PORT_STR_PASSIVE_CUES,
+    PORT_STR_FOOTSTEPS,
+    PORT_STR_HAZARDS,
+    PORT_STR_ENEMY_RADAR,
+    PORT_STR_WALLS,
+
+    PORT_STR_COUNT,
+} PortStrId;
+
+/* Returns the configured UI language (Auto / EN / FR). */
+PortUiLang Port_I18n_GetLanguage(void);
+
+/* Returns the resolved concrete language (never AUTO). */
+PortUiLang Port_I18n_GetEffectiveLanguage(void);
+
+/* Persists the selected UI language to config.json. */
+void Port_I18n_SetLanguage(PortUiLang lang);
+
+/* Cycles Auto -> EN -> FR (wraps around). */
+void Port_I18n_CycleLanguage(int direction);
+
+/* Display name for the language selector. */
+const char* Port_I18n_LanguageName(PortUiLang lang);
+
+/* O(1) localized string lookup with automatic English fallback. */
+const char* Port_I18n_Get(PortStrId id);
+
+#ifdef __cplusplus
+}
+#endif
+
+#define TR(id) Port_I18n_Get(id)

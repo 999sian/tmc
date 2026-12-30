@@ -10,13 +10,13 @@ static void DrawRibbonAccessibilityTab(void) {
     ImGui::Separator();
 
     if (ImGui::BeginTable("##tts_table", 2, ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 100.0f);
+        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 120.0f);
         ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthStretch);
 
         // Backend row
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Backend");
+        ImGui::Text("%s", TR(PORT_STR_BACKEND));
         ImGui::TableSetColumnIndex(1);
         if (backendName) {
             ImGui::TextUnformatted(backendName);
@@ -31,7 +31,7 @@ static void DrawRibbonAccessibilityTab(void) {
         // Enable Row
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Enable TTS");
+        ImGui::Text("%s", TR(PORT_STR_ENABLE_TTS));
         ImGui::TableSetColumnIndex(1);
         bool on = Port_TTS_GetEnabled();
         if (ImGui::Checkbox("##enable_tts", &on)) {
@@ -43,7 +43,7 @@ static void DrawRibbonAccessibilityTab(void) {
         // Rate
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Rate");
+        ImGui::Text("%s", TR(PORT_STR_RATE));
         ImGui::TableSetColumnIndex(1);
         float rate = Port_TTS_GetRate();
         ImGui::SetNextItemWidth(200.0f);
@@ -54,7 +54,7 @@ static void DrawRibbonAccessibilityTab(void) {
         // Pitch
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Pitch");
+        ImGui::Text("%s", TR(PORT_STR_PITCH));
         ImGui::TableSetColumnIndex(1);
         float pitch = Port_TTS_GetPitch();
         ImGui::SetNextItemWidth(200.0f);
@@ -65,7 +65,7 @@ static void DrawRibbonAccessibilityTab(void) {
         // Volume
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Volume");
+        ImGui::Text("%s", TR(PORT_STR_VOLUME));
         ImGui::TableSetColumnIndex(1);
         float volume = Port_TTS_GetVolume();
         ImGui::SetNextItemWidth(200.0f);
@@ -86,7 +86,7 @@ static void DrawRibbonAccessibilityTab(void) {
         }
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Voice");
+        ImGui::Text("%s", TR(PORT_STR_VOICE));
         ImGui::TableSetColumnIndex(1);
         ImGui::SetNextItemWidth(200.0f);
         if (ImGui::InputText("##voice", voiceBuf, sizeof(voiceBuf))) {
@@ -96,7 +96,7 @@ static void DrawRibbonAccessibilityTab(void) {
         // Language
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("Language");
+        ImGui::Text("%s", TR(PORT_STR_LANGUAGE));
         ImGui::TableSetColumnIndex(1);
         ImGui::SetNextItemWidth(100.0f);
         if (ImGui::InputText("##lang", langBuf, sizeof(langBuf))) {
@@ -108,7 +108,7 @@ static void DrawRibbonAccessibilityTab(void) {
     ImGui::TextDisabled("Voice IDs vary by backend (espeak: 'en+f2', say: 'Samantha', SAPI: 'Microsoft David').");
 
     ImGui::Separator();
-    if (ImGui::Button("Test voice")) {
+    if (ImGui::Button(TR(PORT_STR_TEST_VOICE))) {
         PortTtsOptions o = {};
         o.rate = o.pitch = o.volume = NAN;
         o.dedupe = false;
@@ -117,11 +117,11 @@ static void DrawRibbonAccessibilityTab(void) {
                        &o);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Stop")) {
+    if (ImGui::Button(TR(PORT_STR_STOP))) {
         Port_TTS_Stop();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Read focus")) {
+    if (ImGui::Button(TR(PORT_STR_READ_FOCUS))) {
         Port_TTS_Speak("Focus reader test. The focused control reads aloud as you Tab.", nullptr);
     }
 
@@ -131,15 +131,15 @@ static void DrawRibbonAccessibilityTab(void) {
                        "animals, enemies, exits); Shift+F10 steps through them one at a "
                        "time; Ctrl+F10 reads the surface under you, walls around you, and "
                        "exits.");
-    if (ImGui::Button("Scan surroundings (F10)")) {
+    if (ImGui::Button(TR(PORT_STR_SCAN_SURROUNDINGS))) {
         Port_A11y_ScanSurroundings();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cycle (Shift+F10)")) {
+    if (ImGui::Button(TR(PORT_STR_CYCLE_NEXT))) {
         Port_A11y_CycleNext();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Look around (Ctrl+F10)")) {
+    if (ImGui::Button(TR(PORT_STR_LOOK_AROUND))) {
         Port_A11y_LookAround();
     }
 
@@ -150,22 +150,22 @@ static void DrawRibbonAccessibilityTab(void) {
     {
         bool b;
         b = Port_A11y_GetPassiveEnabled();
-        if (ImGui::Checkbox("Passive cues", &b))
+        if (ImGui::Checkbox(TR(PORT_STR_PASSIVE_CUES), &b))
             Port_A11y_SetPassiveEnabled(b);
         b = Port_A11y_GetFootstepsEnabled();
-        if (ImGui::Checkbox("Footsteps", &b))
+        if (ImGui::Checkbox(TR(PORT_STR_FOOTSTEPS), &b))
             Port_A11y_SetFootstepsEnabled(b);
         ImGui::SameLine();
         b = Port_A11y_GetHazardsEnabled();
-        if (ImGui::Checkbox("Hazards", &b))
+        if (ImGui::Checkbox(TR(PORT_STR_HAZARDS), &b))
             Port_A11y_SetHazardsEnabled(b);
         ImGui::SameLine();
         b = Port_A11y_GetRadarEnabled();
-        if (ImGui::Checkbox("Enemy radar", &b))
+        if (ImGui::Checkbox(TR(PORT_STR_ENEMY_RADAR), &b))
             Port_A11y_SetRadarEnabled(b);
         ImGui::SameLine();
         b = Port_A11y_GetWallsEnabled();
-        if (ImGui::Checkbox("Walls", &b))
+        if (ImGui::Checkbox(TR(PORT_STR_WALLS), &b))
             Port_A11y_SetWallsEnabled(b);
     }
 
