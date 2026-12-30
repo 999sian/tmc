@@ -297,9 +297,13 @@ bool obj_resolve(int x, int line, uint line_dispcnt, out uint out_col, out int o
             bh *= 2;
         }
         int obj_pad = 0;
+        bool obj_is_world = false;
 #ifdef PPU_SUBPIXEL_SUPPORT
         if (!affine && params.subpix.x != 0 && gPpuScale > 1) {
-            obj_pad = 2;
+            obj_is_world = ((params.oamworld[i >> 5] >> uint(i & 31)) & 1u) != 0u;
+            if (obj_is_world) {
+                obj_pad = 2;
+            }
         }
 #endif
         int obj_y = int(attr0 & 0xFFu);
@@ -367,8 +371,7 @@ bool obj_resolve(int x, int line, uint line_dispcnt, out uint out_col, out int o
             int se_x = eff_sx;
             int se_y = eff_line - obj_y;
 #ifdef PPU_SUBPIXEL_SUPPORT
-            if (params.subpix.x != 0 && gPpuScale > 1 &&
-                ((params.oamworld[i >> 5] >> uint(i & 31)) & 1u) != 0u) {
+            if (obj_is_world) {
                 int widx = i >> 1;
                 uint packed = params.oamsub[widx >> 2][widx & 3];
                 uint entry = ((i & 1) != 0) ? (packed >> 16u) : (packed & 0xFFFFu);

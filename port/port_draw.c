@@ -87,6 +87,12 @@ static void Port_Subpix_UpdateBgState(void) {
     gPortBg1TracksCam = (gScreen.bg1.xOffset == roomOffX && gScreen.bg1.yOffset == roomOffY) ? 1 : 0;
     gPortBg2TracksCam = (gScreen.bg2.xOffset == roomOffX && gScreen.bg2.yOffset == roomOffY) ? 1 : 0;
 }
+void Port_Subpix_ClearBuild(void) {
+    memset(gPortOamSubXBuild, 0, sizeof(gPortOamSubXBuild));
+    memset(gPortOamSubYBuild, 0, sizeof(gPortOamSubYBuild));
+    memset(gPortOamSubWorldBuild, 0, sizeof(gPortOamSubWorldBuild));
+    memset(gPortOamSubYCarryBuild, 0, sizeof(gPortOamSubYCarryBuild));
+}
 void Port_Subpix_LatchBgOnly(void) {
     Port_Subpix_UpdateBgState();
     gPortScrollSubXLatched = 0;
