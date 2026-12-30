@@ -1,9 +1,7 @@
 /* Reborn ribbon tab — extracted from port_imgui_menu.cpp. Included into the same
  * translation unit; relies on the declarations already visible there. */
 static void DrawRibbonRebornTab(void) {
-    ImGui::TextWrapped("Quality-of-life features ported from Minish Cap Reborn "
-                       "(GPL-3.0); see THIRD-PARTY-LICENSES.md. Toggles persist "
-                       "until tmc_pc closes.");
+    ImGui::TextWrapped("%s", TR(PORT_STR_REBORN_DESC));
     ImGui::Separator();
     for (int i = 0; i < REBORN_FEAT_COUNT; ++i) {
         /* Slot 8 (rupee-like overhaul) was removed; its enum slot is kept so
@@ -36,7 +34,7 @@ static void DrawRibbonRebornTab(void) {
         ImGui::Indent(20.0f);
         float dz = Port_Config_GetAnalogDeadzone();
         ImGui::SetNextItemWidth(180.0f);
-        if (ImGui::SliderFloat("Analog deadzone", &dz, 0.0f, 0.95f, "%.2f")) {
+        if (ImGui::SliderFloat(TR(PORT_STR_ANALOG_DEADZONE), &dz, 0.0f, 0.95f, "%.2f")) {
             Port_Config_SetAnalogDeadzone(dz);
         }
         ImGui::SameLine();

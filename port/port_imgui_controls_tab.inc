@@ -41,7 +41,7 @@ static const char* InputLabel(int input) {
 }
 
 static void DrawRibbonControlsTab(void) {
-    if (ImGui::CollapsingHeader("Keyboard shortcuts")) {
+    if (ImGui::CollapsingHeader(TR(PORT_STR_KEYBOARD_SHORTCUTS))) {
         struct HotkeyRow {
             const char* key;
             const char* action;
@@ -62,8 +62,8 @@ static void DrawRibbonControlsTab(void) {
         };
         if (ImGui::BeginTable("##hotkeys", 2,
                               ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-            ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthFixed, 130.0f);
-            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch);
+            ImGui::TableSetupColumn(TR(PORT_STR_COL_KEY), ImGuiTableColumnFlags_WidthFixed, 130.0f);
+            ImGui::TableSetupColumn(TR(PORT_STR_COL_ACTION), ImGuiTableColumnFlags_WidthStretch);
             for (const HotkeyRow& row : kHotkeys) {
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
@@ -106,7 +106,7 @@ static void DrawRibbonControlsTab(void) {
 #endif
     {
         bool on = Port_Config_GetRollAttackMacroEnabled();
-        if (ImGui::Checkbox("Roll attack macro", &on)) {
+        if (ImGui::Checkbox(TR(PORT_STR_ROLL_ATTACK_MACRO), &on)) {
             Port_Config_SetRollAttackMacroEnabled(on);
         }
         if (ImGui::IsItemHovered()) {

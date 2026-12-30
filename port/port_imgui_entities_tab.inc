@@ -5,16 +5,16 @@
  * scrollable table (clipped, so a full 72-entity room is cheap). */
 static void DrawRibbonEntitiesTab(void) {
     const int n = Port_DebugQuery_RefreshEntities();
-    ImGui::Text("Live entities: %d", n);
+    ImGui::Text(TR(PORT_STR_LIVE_ENTITIES), n);
     ImGui::SameLine();
-    ImGui::TextDisabled("(snapshot, refreshed each frame)");
+    ImGui::TextDisabled("%s", TR(PORT_STR_ENTITY_SNAPSHOT_HINT));
     if (ImGui::BeginTable("##entities", 6,
                           ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                               ImGuiTableFlags_SizingFixedFit,
                           ImVec2(0, 320))) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("List");
-        ImGui::TableSetupColumn("Kind");
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_LIST));
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_KIND));
         ImGui::TableSetupColumn("id");
         ImGui::TableSetupColumn("type");
         ImGui::TableSetupColumn("x, y");

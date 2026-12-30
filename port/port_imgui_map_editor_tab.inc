@@ -5,7 +5,7 @@ extern "C" void Port_LevelEditor_Toggle(void);
 extern "C" void Port_LevelEditor_Render(void* renderer, int winW, int winH);
 
 static void DrawRibbonMapEditorTab(void) {
-    ImGui::TextColored(ImVec4(0.4f, 0.8f, 0.4f, 1.0f), "Direct Level Editor Mode");
+    ImGui::TextColored(ImVec4(0.4f, 0.8f, 0.4f, 1.0f), "%s", TR(PORT_STR_MAP_EDITOR_TITLE));
     ImGui::Separator();
     bool editorOpen = Port_LevelEditor_IsOpen();
 #ifdef TMC_GPU_RENDERER
@@ -16,7 +16,7 @@ static void DrawRibbonMapEditorTab(void) {
     const bool noOverlay = false;
 #endif
     ImGui::BeginDisabled(noOverlay);
-    if (ImGui::Checkbox("Enable Direct Painting Overlay", &editorOpen)) {
+    if (ImGui::Checkbox(TR(PORT_STR_ENABLE_PAINT_OVERLAY), &editorOpen)) {
         Port_LevelEditor_Toggle();
         if (editorOpen) {
             extern void Port_DebugMenu_Toggle(void);
@@ -25,9 +25,9 @@ static void DrawRibbonMapEditorTab(void) {
     }
     ImGui::EndDisabled();
     if (noOverlay)
-        ImGui::TextDisabled("Unavailable on the SDL_GPU renderer backend.");
+        ImGui::TextDisabled("%s", TR(PORT_STR_UNAVAILABLE_GPU));
     ImGui::Separator();
-    ImGui::TextDisabled("Controls & Hotkeys:");
+    ImGui::TextDisabled("%s", TR(PORT_STR_CONTROLS_HOTKEYS));
     ImGui::BulletText("Left-Click   : Paint selected tile");
     ImGui::BulletText("Right-Click  : Eyedropper (sample tile)");
     ImGui::BulletText("[ / ]        : Previous/next tile ID (Shift: step 16)");

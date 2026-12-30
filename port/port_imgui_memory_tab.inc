@@ -6,9 +6,8 @@
  * rather than faulting. Session-only — watches are intentionally not persisted
  * (a stale address from a previous build would be misleading). */
 static void DrawRibbonMemoryTab(void) {
-    ImGui::TextUnformatted("Watch arbitrary GBA memory live: EWRAM 0x02xxxxxx, IWRAM 0x03xxxxxx, "
-                           "I/O 0x04xxxxxx, palette 0x05xxxxxx, VRAM 0x06xxxxxx, OAM 0x07xxxxxx, ROM 0x08xxxxxx.");
-    ImGui::TextDisabled("Session-only: watches are not saved to config.");
+    ImGui::TextUnformatted(TR(PORT_STR_MEMORY_DESC));
+    ImGui::TextDisabled("%s", TR(PORT_STR_SESSION_ONLY));
     ImGui::Separator();
 
     static char sAddrBuf[16] = "03000000";
@@ -26,7 +25,7 @@ static void DrawRibbonMemoryTab(void) {
     const unsigned int candAddr = (unsigned int)strtoul(sAddrBuf, nullptr, 16);
     unsigned int candVal = 0;
     const int candOk = Port_DebugQuery_MemRead(candAddr, sWidth, &candVal);
-    if (ImGui::Button("Add watch")) {
+    if (ImGui::Button(TR(PORT_STR_ADD_WATCH))) {
         if (Port_DebugAction_MemWatchAdd(candAddr, sWidth) < 0) {
             Port_DebugMenu_ToastFromExternal("Watch list full (32 max)");
         }
@@ -35,14 +34,14 @@ static void DrawRibbonMemoryTab(void) {
     if (candOk) {
         ImGui::Text("= 0x%0*X  (%u)", (1 << sWidth) * 2, candVal, candVal);
     } else {
-        ImGui::TextDisabled("= <unmapped>");
+        ImGui::TextDisabled("= %s", TR(PORT_STR_UNMAPPED));
     }
 
     ImGui::Separator();
     const int n = Port_DebugQuery_MemWatchCount();
-    ImGui::Text("Watches: %d / 32", n);
+    ImGui::Text(TR(PORT_STR_WATCHES_COUNT), n);
     ImGui::SameLine();
-    if (ImGui::SmallButton("Clear all"))
+    if (ImGui::SmallButton(TR(PORT_STR_CLEAR_ALL)))
         Port_DebugAction_MemWatchClear();
 
     if (ImGui::BeginTable("##memwatch", 4,
@@ -50,9 +49,9 @@ static void DrawRibbonMemoryTab(void) {
                               ImGuiTableFlags_SizingFixedFit,
                           ImVec2(0, 280))) {
         ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Address");
-        ImGui::TableSetupColumn("Width");
-        ImGui::TableSetupColumn("Value");
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_ADDRESS));
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_WIDTH));
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_VALUE));
         ImGui::TableSetupColumn("");
         ImGui::TableHeadersRow();
         int removeIdx = -1;
@@ -71,7 +70,7 @@ static void DrawRibbonMemoryTab(void) {
             if (ok)
                 ImGui::Text("0x%0*X  (%u)", (1 << w) * 2, v, v);
             else
-                ImGui::TextDisabled("<unmapped>");
+                ImGui::TextDisabled("%s", TR(PORT_STR_UNMAPPED));
             ImGui::TableNextColumn();
             if (ImGui::SmallButton("X"))
                 removeIdx = i;

@@ -127,6 +127,86 @@ static const char* const sLangEn[PORT_STR_COUNT] = {
     "Hazards###chk_a11y_hazards",
     "Enemy radar###chk_a11y_radar",
     "Walls###chk_a11y_walls",
+
+    /* Phase 2: Entities tab */
+    "Live entities: %d",
+    "(snapshot, refreshed each frame)",
+    "List",
+    "Kind",
+
+    /* Phase 2: Equip tab */
+    "Assigned Item",
+    "Cycle",
+
+    /* Phase 2: Map Editor tab */
+    "Direct Level Editor Mode",
+    "Enable Direct Painting Overlay###chk_map_editor",
+    "Unavailable on the SDL_GPU renderer backend.",
+    "Controls & Hotkeys:",
+
+    /* Phase 2: Memory tab */
+    "Watch arbitrary GBA memory live: EWRAM 0x02xxxxxx, IWRAM 0x03xxxxxx, I/O 0x04xxxxxx, palette 0x05xxxxxx, VRAM 0x06xxxxxx, OAM 0x07xxxxxx, ROM 0x08xxxxxx.",
+    "Session-only: watches are not saved to config.",
+    "Add watch###btn_add_watch",
+    "<unmapped>",
+    "Watches: %d / 32",
+    "Clear all###btn_clear_watches",
+    "Address",
+    "Width",
+    "Value",
+
+    /* Phase 2: Practice tab */
+    "Speedrun practice tools. Overlays draw over the game whenever their toggle is on (independent of this menu).",
+    "Overlays",
+    "Show IGT timer###chk_igt",
+    "Show input display###chk_inputs",
+    "Show input history###chk_history",
+    "Timer",
+    "Start###btn_timer_toggle",
+    "Reset timer###btn_timer_reset",
+    "Split###btn_split",
+    "Clear splits###btn_clear_splits",
+    "Time",
+    "Delta",
+    "Practice point",
+    "Set point###btn_set_pt",
+    "Reload point###btn_reload_pt",
+    "(set)",
+    "Speed",
+    "Slow-mo###sld_slowmo",
+    "Resume###btn_pause_toggle",
+    "Pause###btn_pause_toggle",
+    "Hotkeys",
+
+    /* Phase 2: Reborn tab */
+    "Quality-of-life features ported from Minish Cap Reborn (GPL-3.0); see THIRD-PARTY-LICENSES.md. Toggles persist until tmc_pc closes.",
+    "Analog deadzone###sld_analog_dz",
+
+    /* Phase 2: Controls / Flags / Items / Warp headers */
+    "Keyboard shortcuts###hdr_shortcuts",
+    "Key",
+    "Action",
+    "Roll attack macro###chk_roll_macro",
+    "Flag notifications (log + on-screen toast on flag set)###chk_flag_notif",
+    "Bank",
+    "Jump to current area###btn_flag_jump",
+    "Search",
+    "Clear###btn_clear",
+    "Show only active###chk_only_active",
+    "Dungeon",
+    "Jump to current###btn_dng_jump",
+    "Map###chk_dng_map",
+    "Compass###chk_dng_comp",
+    "Big Key###chk_dng_big",
+    "Small keys###inp_dng_keys",
+    "Teleport (current room):",
+    "Use Link's pos###btn_link_pos",
+    "(in-game only)",
+    "Noclip (walk through walls)###chk_noclip",
+    "No damage###chk_no_dmg",
+    "Grow to Normal Size###btn_minish",
+    "Shrink to Minish###btn_minish",
+    "All###warpLet",
 };
 
 /* ASCII-safe French so all characters render cleanly on ImGui's default font
@@ -252,6 +332,86 @@ static const char* const sLangFr[PORT_STR_COUNT] = {
     "Dangers###chk_a11y_hazards",
     "Radar ennemis###chk_a11y_radar",
     "Murs###chk_a11y_walls",
+
+    /* Phase 2: Entities tab */
+    "Entites actives : %d",
+    "(instantane, rafraichi chaque image)",
+    "Liste",
+    "Type",
+
+    /* Phase 2: Equip tab */
+    "Objet assigne",
+    "Changer",
+
+    /* Phase 2: Map Editor tab */
+    "Mode editeur de niveau direct",
+    "Activer la superposition de dessin###chk_map_editor",
+    "Indisponible avec le backend de rendu SDL_GPU.",
+    "Controles et raccourcis :",
+
+    /* Phase 2: Memory tab */
+    "Surveiller la memoire GBA en direct : EWRAM 0x02xxxxxx, IWRAM 0x03xxxxxx, I/O 0x04xxxxxx, palette 0x05xxxxxx, VRAM 0x06xxxxxx, OAM 0x07xxxxxx, ROM 0x08xxxxxx.",
+    "Session uniquement : non sauvegarde dans la config.",
+    "Ajouter###btn_add_watch",
+    "<non mappe>",
+    "Surveillances : %d / 32",
+    "Tout effacer###btn_clear_watches",
+    "Adresse",
+    "Taille",
+    "Valeur",
+
+    /* Phase 2: Practice tab */
+    "Outils d'entrainement speedrun. Les overlays s'affichent en jeu des que leur option est active (independamment de ce menu).",
+    "Overlays",
+    "Afficher chronometre IGT###chk_igt",
+    "Afficher entrees manette###chk_inputs",
+    "Afficher historique entrees###chk_history",
+    "Chronometre",
+    "Demarrer###btn_timer_toggle",
+    "Reinitialiser###btn_timer_reset",
+    "Split###btn_split",
+    "Effacer splits###btn_clear_splits",
+    "Temps",
+    "Ecart",
+    "Point d'entrainement",
+    "Definir point###btn_set_pt",
+    "Recharger point###btn_reload_pt",
+    "(defini)",
+    "Vitesse",
+    "Ralenti###sld_slowmo",
+    "Reprendre###btn_pause_toggle",
+    "Pause###btn_pause_toggle",
+    "Raccourcis",
+
+    /* Phase 2: Reborn tab */
+    "Ameliorations de confort portees depuis Minish Cap Reborn (GPL-3.0) ; voir THIRD-PARTY-LICENSES.md. Les options restent actives jusqu'a la fermeture.",
+    "Zone morte analogique###sld_analog_dz",
+
+    /* Phase 2: Controls / Flags / Items / Warp headers */
+    "Raccourcis clavier###hdr_shortcuts",
+    "Touche",
+    "Action",
+    "Macro roulade attaque###chk_roll_macro",
+    "Notifications de drapeaux (log + toast a l'activation)###chk_flag_notif",
+    "Banque",
+    "Zone actuelle###btn_flag_jump",
+    "Rechercher",
+    "Effacer###btn_clear",
+    "Actifs uniquement###chk_only_active",
+    "Donjon",
+    "Donjon actuel###btn_dng_jump",
+    "Carte###chk_dng_map",
+    "Boussole###chk_dng_comp",
+    "Grande cle###chk_dng_big",
+    "Petites cles###inp_dng_keys",
+    "Teleporter (salle actuelle) :",
+    "Pos. de Link###btn_link_pos",
+    "(en jeu uniquement)",
+    "Noclip (traverser murs)###chk_noclip",
+    "Invincible###chk_no_dmg",
+    "Taille normale###btn_minish",
+    "Retrecir (Minish)###btn_minish",
+    "Tout###warpLet",
 };
 
 static PortUiLang DetectAutoLanguage(void) {

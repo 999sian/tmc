@@ -12,9 +12,9 @@ static void DrawSoftSlotCycleButtons(int slot) {
 
 static void DrawRibbonEquipTab(void) {
     if (ImGui::BeginTable("##equip_table", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed, 60.0f);
-        ImGui::TableSetupColumn("Assigned Item", ImGuiTableColumnFlags_WidthFixed, 220.0f);
-        ImGui::TableSetupColumn("Cycle", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_SLOT), ImGuiTableColumnFlags_WidthFixed, 60.0f);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_ASSIGNED_ITEM), ImGuiTableColumnFlags_WidthFixed, 220.0f);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_CYCLE), ImGuiTableColumnFlags_WidthStretch);
 
         for (int s = 0; s < 4; ++s) {
             ImGui::PushID(s);

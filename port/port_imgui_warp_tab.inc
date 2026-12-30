@@ -19,7 +19,7 @@ static void DrawRibbonWarpTab(void) {
     ImGui::SetNextItemWidth(280);
     ImGui::InputTextWithHint("##warpFilter", "filter by area name (e.g. 'castle')", sWarpFilter, sizeof(sWarpFilter));
     ImGui::SameLine();
-    if (ImGui::Button("Clear"))
+    if (ImGui::Button(TR(PORT_STR_CLEAR)))
         sWarpFilter[0] = '\0';
     ImGui::SameLine();
     ImGui::TextDisabled("|");
@@ -34,7 +34,7 @@ static void DrawRibbonWarpTab(void) {
         static int sTeleX = 0, sTeleY = 0;
         unsigned short px = 0, py = 0;
         const bool inGame = Port_DebugQuery_PlayerXY(&px, &py) != 0;
-        ImGui::TextUnformatted("Teleport (current room):");
+        ImGui::TextUnformatted(TR(PORT_STR_TELEPORT_ROOM));
         ImGui::SameLine();
         ImGui::SetNextItemWidth(80);
         ImGui::InputInt("X##tele", &sTeleX, 0);
@@ -53,24 +53,24 @@ static void DrawRibbonWarpTab(void) {
             }
         }
         ImGui::SameLine();
-        if (ImGui::Button("Use Link's pos")) {
+        if (ImGui::Button(TR(PORT_STR_USE_LINKS_POS))) {
             sTeleX = px;
             sTeleY = py;
         }
         ImGui::EndDisabled();
         if (!inGame) {
             ImGui::SameLine();
-            ImGui::TextDisabled("(in-game only)");
+            ImGui::TextDisabled("%s", TR(PORT_STR_IN_GAME_ONLY));
         }
     }
     {
         bool noclip = Port_DebugQuery_Noclip() != 0;
-        if (ImGui::Checkbox("Noclip (walk through walls)", &noclip)) {
+        if (ImGui::Checkbox(TR(PORT_STR_NOCLIP), &noclip)) {
             Port_DebugAction_SetNoclip(noclip ? 1 : 0);
         }
         ImGui::SameLine();
         bool noDamage = Port_DebugQuery_NoDamage() != 0;
-        if (ImGui::Checkbox("No damage", &noDamage)) {
+        if (ImGui::Checkbox(TR(PORT_STR_NO_DAMAGE), &noDamage)) {
             Port_DebugAction_SetNoDamage(noDamage ? 1 : 0);
         }
         if (Port_Config_GetConsoleParity()) {
@@ -83,13 +83,13 @@ static void DrawRibbonWarpTab(void) {
         const bool inGame = Port_DebugQuery_PlayerXY(&px, &py) != 0;
         const bool isMinish = inGame && (Port_DebugQuery_IsMinish() != 0);
         ImGui::BeginDisabled(!inGame);
-        if (ImGui::Button(isMinish ? "Grow to Normal Size" : "Shrink to Minish")) {
+        if (ImGui::Button(isMinish ? TR(PORT_STR_GROW_NORMAL) : TR(PORT_STR_SHRINK_MINISH))) {
             Port_DebugAction_ToggleMinish();
         }
         ImGui::EndDisabled();
         if (!inGame) {
             ImGui::SameLine();
-            ImGui::TextDisabled("(in-game only)");
+            ImGui::TextDisabled("%s", TR(PORT_STR_IN_GAME_ONLY));
         }
     }
     ImGui::Separator();
@@ -101,7 +101,7 @@ static void DrawRibbonWarpTab(void) {
     static char sLetterFilter = 0; /* 0 = no letter filter */
     {
         const char* kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-        if (ImGui::SmallButton("All##warpLet"))
+        if (ImGui::SmallButton(TR(PORT_STR_ALL)))
             sLetterFilter = 0;
         for (const char* p = kLetters; *p; ++p) {
             ImGui::SameLine();
