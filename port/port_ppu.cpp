@@ -371,15 +371,13 @@ static void Port_PPU_ComputeViewportRects(int outW, int outH, int fbW, int fbH, 
     // Inside the stage, fit the GBA frame at its native 3:2 (or strict integer multiple).
     int fx, fy, fw, fh;
     if (Port_Config_GetIntegerScaling()) {
-        const int iscale = (int)Port_Config_InternalScale();
-        const int baseW = (iscale > 1 && FW > 240 && (FW % iscale) == 0) ? (FW / iscale) : FW;
-        const int baseH = (iscale > 1 && FH > 160 && (FH % iscale) == 0) ? (FH / iscale) : FH;
-        const int kw = baseW > 0 ? (*stageW / baseW) : 0;
-        const int kh = baseH > 0 ? (*stageH / baseH) : 0;
+        /* Callers already pass native frame dimensions (presentW/presentH). */
+        const int kw = FW > 0 ? (*stageW / FW) : 0;
+        const int kh = FH > 0 ? (*stageH / FH) : 0;
         const int k = (kw < kh) ? kw : kh;
         if (k >= 1) {
-            fw = baseW * k;
-            fh = baseH * k;
+            fw = FW * k;
+            fh = FH * k;
             fx = (*stageW - fw) / 2;
             fy = (*stageH - fh) / 2;
         } else {

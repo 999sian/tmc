@@ -853,9 +853,12 @@ extern "C" bool Port_GPU_PresentFrame(const uint32_t* fb, int fb_w, int fb_h, in
         stageY = (h - stageH) / 2;
 
         if (Port_Config_GetIntegerScaling()) {
-            const int iscale = (int)Port_Config_InternalScale();
-            const int baseW = (iscale > 1 && FW > 240 && (FW % iscale) == 0) ? (FW / iscale) : FW;
-            const int baseH = (iscale > 1 && FH > 160 && (FH % iscale) == 0) ? (FH / iscale) : FH;
+            /* Recover native pixel dimensions from the actual buffer height
+             * (always a multiple of 160) so both internal-scale and xBRZ 4x
+             * buffers compute the exact native base regardless of config. */
+            const int bufScale = (FH >= 160 && (FH % 160) == 0) ? (FH / 160) : 1;
+            const int baseW = (bufScale > 1 && (FW % bufScale) == 0) ? (FW / bufScale) : FW;
+            const int baseH = (bufScale > 1) ? 160 : FH;
             if (baseW > 0 && baseH > 0) {
                 const int kw = stageW / baseW;
                 const int kh = stageH / baseH;
