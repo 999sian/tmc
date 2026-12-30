@@ -83,6 +83,13 @@ void SetRoomTransitionTypeForBorder2Warp(s32);
 
 extern const s8 gShakeOffsets[];
 
+#ifdef PC_PORT
+/* Fractional Q8.8 camera residual (0..255 = 0..255/256 px) captured for
+ * optional sub-pixel rendering in the supersampled GPU PPU rasterizer. */
+s16 gPortScrollSubX = 0;
+s16 gPortScrollSubY = 0;
+#endif
+
 void UpdateScroll(void) {
     static void (*const gUnk_0811E768[])(RoomControls*) = {
         Scroll0, Scroll1, Scroll2, NULL, Scroll4, Scroll5,
@@ -212,6 +219,37 @@ void Scroll1(RoomControls* controls) {
         }
     }
     UpdateScreenShake();
+#ifdef PC_PORT
+    if (controls->camera_target != NULL && controls->scrollAction == 1 && controls->shake_duration == 0) {
+#if MODE1_GBA_WIDTH > 240
+        s32 restX = Port_Widescreen_CameraRestX(controls->camera_target->x.HALF.HI);
+        s32 maxScrollX = controls->origin_x + controls->width - wsViewW;
+        if (maxScrollX < controls->origin_x) {
+            maxScrollX = controls->origin_x;
+        }
+#else
+        s32 restX = controls->camera_target->x.HALF.HI - 0x78;
+        s32 maxScrollX = controls->origin_x + controls->width - 0xf0;
+#endif
+        s32 restY = controls->camera_target->y.HALF.HI - 0x50;
+        s32 maxScrollY = controls->origin_y + controls->height - DISPLAY_HEIGHT;
+        if (controls->scroll_x == restX && controls->scroll_x > controls->origin_x &&
+            controls->scroll_x < maxScrollX) {
+            gPortScrollSubX = (s16)(((u32)controls->camera_target->x.HALF.LO >> 8) & 0xFFu);
+        } else {
+            gPortScrollSubX = 0;
+        }
+        if (controls->scroll_y == restY && controls->scroll_y > controls->origin_y &&
+            controls->scroll_y < maxScrollY) {
+            gPortScrollSubY = (s16)(((u32)controls->camera_target->y.HALF.LO >> 8) & 0xFFu);
+        } else {
+            gPortScrollSubY = 0;
+        }
+    } else {
+        gPortScrollSubX = 0;
+        gPortScrollSubY = 0;
+    }
+#endif
 }
 
 void Scroll2(RoomControls* controls) {
@@ -297,6 +335,10 @@ void Scroll2Sub2(RoomControls* controls) {
 
     controls->shake_duration = 0;
     UpdateScreenShake();
+#ifdef PC_PORT
+    gPortScrollSubX = 0;
+    gPortScrollSubY = 0;
+#endif
 }
 
 void sub_0807FEC8(RoomControls* controls) {

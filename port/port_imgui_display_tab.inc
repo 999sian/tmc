@@ -93,6 +93,21 @@ static void DrawRibbonDisplayTab(void) {
             "working. TPS turns red when the game runs off-speed "
             "(fast-forward, or the machine can't keep up).");
 
+        /* Opt-in sub-pixel camera & sprite rendering (GPU rasterizer + scale > 1). */
+        ImGui::TableNextRow();
+        ImGui::TableSetColumnIndex(0); ImGui::Text("Sub-pixel camera & sprites");
+        ImGui::TableSetColumnIndex(1);
+        {
+            bool spc = Port_Config_GetSubpixelCamera();
+            if (ImGui::Checkbox("##subpixel_camera", &spc)) {
+                Port_Config_SetSubpixelCamera(spc);
+            }
+        }
+        RandoUi_HelpTooltip(
+            "Renders slow camera and sprite movement at sub-pixel precision "
+            "using Q8.8 residuals. Requires GPU rasterizer ON and Internal "
+            "scale > 1 (e.g. 4x). Off by default for exact GBA parity.");
+
         /* Experimental 3D room view (port_voxel.cpp; SDL_GPU/Vulkan only). */
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0); ImGui::Text("3D view (experimental)");
