@@ -138,6 +138,8 @@ bool sConsoleParity = false;
 bool sDecoupleRender = true;
 /* On-screen FPS/TPS counter overlay (top-right HUD, port_imgui_menu.cpp). */
 bool sShowFps = false;
+/* Sub-pixel camera & sprite motion (requires GPU rasterizer + Internal scale > 1). */
+bool sSubpixelCamera = false;
 /* Experimental 3D room view on the SDL_GPU backend (port_voxel.cpp). */
 bool sVoxelView = false;
 bool sVoxelWallFade = true;
@@ -340,6 +342,7 @@ const BoolCfg kBoolCfg[] = {
     { "console_parity", &sConsoleParity, false },
     { "decouple_render", &sDecoupleRender, true },
     { "show_fps", &sShowFps, false },
+    { "subpixel_camera", &sSubpixelCamera, false },
     { "voxel_view", &sVoxelView, false },
     { "voxel_wall_fade", &sVoxelWallFade, true },
     { "tts_enabled", &sTtsEnabled, false },
@@ -972,6 +975,14 @@ extern "C" bool Port_Config_GetShowFps(void) {
 extern "C" void Port_Config_SetShowFps(bool on) {
     sShowFps = on;
     sConfigJson["show_fps"] = on;
+    SaveConfig();
+}
+extern "C" bool Port_Config_GetSubpixelCamera(void) {
+    return sSubpixelCamera;
+}
+extern "C" void Port_Config_SetSubpixelCamera(bool on) {
+    sSubpixelCamera = on;
+    sConfigJson["subpixel_camera"] = on;
     SaveConfig();
 }
 extern "C" bool Port_Config_GetVoxelView(void) {

@@ -64,6 +64,30 @@ typedef struct PortGpuRasterFrame {
      * NULL when no BG has a shadow (then ws_shadow_base_tile are all <0). */
     const uint16_t* ws_shadow;
     int ws_shadow_halfwords; /* total halfwords in ws_shadow (4*32*ws_cols) */
+
+    /* Optional sub-pixel camera & sprite rendering (active only when scale > 1). */
+    bool subpixel_enabled;
+    int32_t scroll_sub_x;     /* Q0.8 camera residual (0..255) */
+    int32_t scroll_sub_y;     /* Q0.8 camera residual (0..255) */
+    int32_t bg1_scroll_x;     /* VBlank-latched BG1HOFS synced with OAM */
+    int32_t bg1_scroll_y;     /* VBlank-latched BG1VOFS synced with OAM */
+    int32_t bg2_scroll_x;     /* VBlank-latched BG2HOFS synced with OAM */
+    int32_t bg2_scroll_y;     /* VBlank-latched BG2VOFS synced with OAM */
+    int32_t oam_scroll_dx;    /* (gOAMControls._4 - scroll_x) frame-lag delta */
+    int32_t oam_scroll_dy;    /* (gOAMControls._6 - scroll_y) frame-lag delta */
+    bool bg1_tracks_cam;      /* true when BG1 scroll matches room camera 1:1 */
+    bool bg2_tracks_cam;      /* true when BG2 scroll matches room camera 1:1 */
+    uint8_t bg3_tracks_mode;  /* 0=off, 1=BG3 cloud overlay, 2=BG1/BG3 parallax */
+    int32_t bg3_scroll_x;     /* VBlank-latched BG3HOFS */
+    int32_t bg3_scroll_y;     /* VBlank-latched BG3VOFS */
+    int32_t bg3_sub_x;        /* Q0.8 BG3 residual (0..255) */
+    int32_t bg3_sub_y;        /* Q0.8 BG3 residual (0..255) */
+    int32_t bg1_sub_x;        /* Q0.8 BG1 parallax residual (mode 2) */
+    int32_t bg1_sub_y;        /* Q0.8 BG1 parallax residual (mode 2) */
+    const uint8_t* oam_sub_x;     /* 128 entries, Q0.8 sprite residual (may be NULL) */
+    const uint8_t* oam_sub_y;     /* 128 entries, Q0.8 sprite residual (may be NULL) */
+    const uint8_t* oam_sub_world; /* 128 entries, 1 = world entity/shadow, 0 = HUD */
+    const uint8_t* oam_y_carry;   /* 128 entries, 1 = carry from (y.LO + z.LO) */
 } PortGpuRasterFrame;
 
 /* Create a rasterizer on `device` from vertex/fragment shader blobs in

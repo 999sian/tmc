@@ -56,6 +56,12 @@ void* sub_080AD8F0(u32 sprite, u32 frame) {
 
 void FlushSprites(void) {
     gOAMControls.updated = 0;
+#ifdef PC_PORT
+    {
+        extern void Port_Subpix_ClearBuild(void);
+        Port_Subpix_ClearBuild();
+    }
+#endif
 }
 
 void CopyOAM(void) {

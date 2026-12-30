@@ -1363,7 +1363,82 @@ static bool Port_PPU_TryGpuRaster(void) {
      * byte-exact golden hash), so use the synchronous merged path there. */
     const int pitch = virtuappu_mode1_frame_pitch();
     if (useVk) {
-        if (perfcap) {
+        /* GPU supersample present (desktop quality): render the whole scene at
+         * Sx directly into sScaledBufStorage when it will be presented. Skipping
+         * the separate 240x160 deferred pass avoids destroying and recreating
+         * the Vulkan render target texture twice every frame. */
+        int S = (int)Port_Config_InternalScale();
+        const bool wantSuper =
+            (S > 1 && S <= kMaxInternalScale && !perfcap && !sPersistEnabled &&
+             (sPresentMode == PresentMode::NearestRaw || sPresentMode == PresentMode::LinearRaw) &&
+             (size_t)(f.frame_width * S) * (size_t)(f.frame_height * S) <= kMaxScaledPixels);
+        if (wantSuper) {
+            const int sw = f.frame_width * S, sh = f.frame_height * S;
+            PortGpuRasterFrame sf = f;
+            sf.scale = S;
+            if (Port_Config_GetSubpixelCamera()) {
+                extern uint8_t gPortOamSubX[128];
+                extern uint8_t gPortOamSubY[128];
+                extern uint8_t gPortOamSubWorld[128];
+                extern uint8_t gPortOamSubYCarry[128];
+                extern int16_t gPortScrollSubXLatched;
+                extern int16_t gPortScrollSubYLatched;
+                extern int16_t gPortBg1ScrollXLatched;
+                extern int16_t gPortBg1ScrollYLatched;
+                extern int16_t gPortBg2ScrollXLatched;
+                extern int16_t gPortBg2ScrollYLatched;
+                extern uint8_t gPortBg1TracksCam;
+                extern uint8_t gPortBg2TracksCam;
+                extern uint8_t gPortBg3TracksCam;
+                extern int16_t gPortBg3ScrollXLatched;
+                extern int16_t gPortBg3ScrollYLatched;
+                extern uint8_t gPortBg3SubXLatched;
+                extern uint8_t gPortBg3SubYLatched;
+                extern uint8_t gPortBg1SubXLatched;
+                extern uint8_t gPortBg1SubYLatched;
+                extern int16_t gPortOamScrollDeltaX;
+                extern int16_t gPortOamScrollDeltaY;
+                sf.subpixel_enabled = true;
+                sf.scroll_sub_x = gPortScrollSubXLatched;
+                sf.scroll_sub_y = gPortScrollSubYLatched;
+                sf.bg1_scroll_x = gPortBg1ScrollXLatched;
+                sf.bg1_scroll_y = gPortBg1ScrollYLatched;
+                sf.bg2_scroll_x = gPortBg2ScrollXLatched;
+                sf.bg2_scroll_y = gPortBg2ScrollYLatched;
+                sf.bg1_tracks_cam = gPortBg1TracksCam != 0;
+                sf.bg2_tracks_cam = gPortBg2TracksCam != 0;
+                sf.bg3_tracks_mode = gPortBg3TracksCam;
+                sf.bg3_scroll_x = gPortBg3ScrollXLatched;
+                sf.bg3_scroll_y = gPortBg3ScrollYLatched;
+                sf.bg3_sub_x = gPortBg3SubXLatched;
+                sf.bg3_sub_y = gPortBg3SubYLatched;
+                sf.bg1_sub_x = gPortBg1SubXLatched;
+                sf.bg1_sub_y = gPortBg1SubYLatched;
+                sf.oam_scroll_dx = gPortOamScrollDeltaX;
+                sf.oam_scroll_dy = gPortOamScrollDeltaY;
+                sf.oam_sub_x = gPortOamSubX;
+                sf.oam_sub_y = gPortOamSubY;
+                sf.oam_sub_world = gPortOamSubWorld;
+                sf.oam_y_carry = gPortOamSubYCarry;
+            }
+            if (!Port_GpuRaster_RenderReadback(sGpuRaster, &sf, sScaledBufStorage, sw)) {
+                return false;
+            }
+            /* Keep the native framebuffer fresh for F9 screenshots, shm
+             * publishing, edge-fill sampling, and colour-correction without
+             * running a second GPU pass. */
+            for (int y = 0; y < f.frame_height; ++y) {
+                const uint32_t* srcRow = &sScaledBufStorage[(size_t)(y * S) * (size_t)sw];
+                uint32_t* dstRow = &virtuappu_frame_buffer[(size_t)y * (size_t)pitch];
+                for (int x = 0; x < f.frame_width; ++x) {
+                    dstRow[x] = srcRow[x * S];
+                }
+            }
+            Port_PPU_ColorCorrectBuffer(sScaledBufStorage, sw * sh);
+            sSuperW = sw;
+            sSuperH = sh;
+            sSuperValid = true;
+        } else if (perfcap) {
             if (!Port_GpuRaster_RenderReadback(sGpuRaster, &f, virtuappu_frame_buffer, pitch)) {
                 return false;
             }
@@ -1372,27 +1447,6 @@ static bool Port_PPU_TryGpuRaster(void) {
              * then let the CPU render this one frame. */
             if (!Port_GpuRaster_RenderReadbackDeferred(sGpuRaster, &f, virtuappu_frame_buffer, pitch)) {
                 return false;
-            }
-        }
-        /* GPU supersample present (desktop quality): render the whole scene at
-         * Sx with sub-pixel affine into the shared scaled buffer, colour-correct
-         * it, and flag it for the present path — sharper rotated/scaled (affine)
-         * BGs than BuildScaledFrame's nearest replicate. Gated: no persistence
-         * (native-sized accumulator), no perfcap (needs the native golden hash),
-         * and only the raw present modes (xBRZ owns its own 4x upscaler). */
-        int S = (int)Port_Config_InternalScale();
-        if (S > 1 && S <= kMaxInternalScale && !perfcap && !sPersistEnabled &&
-            (sPresentMode == PresentMode::NearestRaw || sPresentMode == PresentMode::LinearRaw)) {
-            const int sw = f.frame_width * S, sh = f.frame_height * S;
-            if ((size_t)sw * (size_t)sh <= kMaxScaledPixels) {
-                PortGpuRasterFrame sf = f;
-                sf.scale = S;
-                if (Port_GpuRaster_RenderReadback(sGpuRaster, &sf, sScaledBufStorage, sw)) {
-                    Port_PPU_ColorCorrectBuffer(sScaledBufStorage, sw * sh);
-                    sSuperW = sw;
-                    sSuperH = sh;
-                    sSuperValid = true;
-                }
             }
         }
     } else { /* useGles */

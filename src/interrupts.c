@@ -113,6 +113,12 @@ void UpdateDisplayControls(void) {
 #endif
 
     }
+#ifdef PC_PORT
+    else {
+        extern void Port_Subpix_LatchBgOnly(void);
+        Port_Subpix_LatchBgOnly();
+    }
+#endif
     sub_08016CA8(&gScreen.bg0);
     sub_08016CA8(&gScreen.bg1);
     sub_08016CA8((BgSettings*)&gScreen.bg2);

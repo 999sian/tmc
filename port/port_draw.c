@@ -55,10 +55,115 @@ extern u32 gFrameObjLists[50016];
  * an entity (or its deferred shadow) is being drawn. */
 PortVoxelOamTag gPortVoxelOamTagsBuild[128];
 PortVoxelOamTag gPortVoxelOamTags[128];
+/* Fractional Q8.8 residual (0..255 = 0..255/256 px) per OAM slot for optional
+ * sub-pixel sprite rendering in the supersampled GPU PPU rasterizer. */
+u8 gPortOamSubXBuild[128];
+u8 gPortOamSubYBuild[128];
+u8 gPortOamSubWorldBuild[128];
+u8 gPortOamSubYCarryBuild[128];
+u8 gPortOamSubX[128];
+u8 gPortOamSubY[128];
+u8 gPortOamSubWorld[128];
+u8 gPortOamSubYCarry[128];
+s16 gPortScrollSubXLatched = 0;
+s16 gPortScrollSubYLatched = 0;
+s16 gPortBg1ScrollXLatched = 0;
+s16 gPortBg1ScrollYLatched = 0;
+s16 gPortBg2ScrollXLatched = 0;
+s16 gPortBg2ScrollYLatched = 0;
+u8 gPortBg1TracksCam = 0;
+u8 gPortBg2TracksCam = 0;
+u8 gPortBg3TracksCam = 0;
+s16 gPortBg3ScrollXLatched = 0;
+s16 gPortBg3ScrollYLatched = 0;
+u8 gPortBg3SubXLatched = 0;
+u8 gPortBg3SubYLatched = 0;
+static u8 sParallaxPending = 0;
+static u8 sParallaxBg1SubX = 0, sParallaxBg1SubY = 0;
+static u8 sParallaxBg3SubX = 0, sParallaxBg3SubY = 0;
+u8 gPortBg1SubXLatched = 0;
+u8 gPortBg1SubYLatched = 0;
+s16 gPortOamScrollDeltaX = 0;
+s16 gPortOamScrollDeltaY = 0;
+extern s16 gPortScrollSubX;
+extern s16 gPortScrollSubY;
+void Port_Subpix_SetParallax(u8 bg1SubX, u8 bg1SubY, u8 bg3SubX, u8 bg3SubY) {
+    sParallaxPending = 1;
+    sParallaxBg1SubX = bg1SubX;
+    sParallaxBg1SubY = bg1SubY;
+    sParallaxBg3SubX = bg3SubX;
+    sParallaxBg3SubY = bg3SubY;
+}
+static void Port_Subpix_UpdateBgState(void) {
+    const s32 roomOffX = (gRoomControls.scroll_x - gRoomControls.origin_x) & 0xf;
+    const s32 roomOffY = ((gRoomControls.scroll_y - gRoomControls.origin_y) & 0xf) + 8;
+    const s16 cloudOffX = (s16)(gRoomControls.scroll_x + gRoomControls.bg3OffsetX.HALF.HI);
+    const s16 cloudOffY = (s16)(gRoomControls.scroll_y + gRoomControls.bg3OffsetY.HALF.HI);
+    const s16 cloudDx = (s16)(gScreen.bg3.xOffset - cloudOffX);
+    const s16 cloudDy = (s16)(gScreen.bg3.yOffset - cloudOffY);
+    gPortBg1ScrollXLatched = (s16)gScreen.bg1.xOffset;
+    gPortBg1ScrollYLatched = (s16)gScreen.bg1.yOffset;
+    gPortBg2ScrollXLatched = (s16)gScreen.bg2.xOffset;
+    gPortBg2ScrollYLatched = (s16)gScreen.bg2.yOffset;
+    gPortBg1TracksCam = (gScreen.bg1.xOffset == roomOffX && gScreen.bg1.yOffset == roomOffY) ? 1 : 0;
+    gPortBg2TracksCam = (gScreen.bg2.xOffset == roomOffX && gScreen.bg2.yOffset == roomOffY) ? 1 : 0;
+    gPortBg1SubXLatched = 0;
+    gPortBg1SubYLatched = 0;
+    if (sParallaxPending) {
+        sParallaxPending = 0;
+        gPortBg3TracksCam = 2; /* parallax mode: use bg1/bg3 explicit residuals */
+        gPortBg3ScrollXLatched = (s16)gScreen.bg3.xOffset;
+        gPortBg3ScrollYLatched = (s16)gScreen.bg3.yOffset;
+        gPortBg1SubXLatched = sParallaxBg1SubX;
+        gPortBg1SubYLatched = sParallaxBg1SubY;
+        gPortBg3SubXLatched = sParallaxBg3SubX;
+        gPortBg3SubYLatched = sParallaxBg3SubY;
+    } else if ((gScreen.lcd.displayControl & DISPCNT_BG3_ON) &&
+               cloudDx >= -4 && cloudDx <= 4 && cloudDy >= -4 && cloudDy <= 4) {
+        gPortBg3TracksCam = 1;
+        /* Use cloudOffX/Y directly so BG3 stays in exact phase with scroll_x/y + cam_sub. */
+        gPortBg3ScrollXLatched = cloudOffX;
+        gPortBg3ScrollYLatched = cloudOffY;
+        gPortBg3SubXLatched = (u8)(((u32)(u16)gRoomControls.bg3OffsetX.HALF.LO >> 8) & 0xFFu);
+        gPortBg3SubYLatched = (u8)(((u32)(u16)gRoomControls.bg3OffsetY.HALF.LO >> 8) & 0xFFu);
+    } else {
+        gPortBg3TracksCam = 0;
+        gPortBg3ScrollXLatched = (s16)gScreen.bg3.xOffset;
+        gPortBg3ScrollYLatched = (s16)gScreen.bg3.yOffset;
+        gPortBg3SubXLatched = 0;
+        gPortBg3SubYLatched = 0;
+    }
+}
+void Port_Subpix_ClearBuild(void) {
+    memset(gPortOamSubXBuild, 0, sizeof(gPortOamSubXBuild));
+    memset(gPortOamSubYBuild, 0, sizeof(gPortOamSubYBuild));
+    memset(gPortOamSubWorldBuild, 0, sizeof(gPortOamSubWorldBuild));
+    memset(gPortOamSubYCarryBuild, 0, sizeof(gPortOamSubYCarryBuild));
+}
+void Port_Subpix_LatchBgOnly(void) {
+    Port_Subpix_UpdateBgState();
+    gPortScrollSubXLatched = 0;
+    gPortScrollSubYLatched = 0;
+    gPortOamScrollDeltaX = 0;
+    gPortOamScrollDeltaY = 0;
+}
 void Port_Voxel_LatchOamTags(void) {
     memcpy(gPortVoxelOamTags, gPortVoxelOamTagsBuild, sizeof(gPortVoxelOamTags));
+    memcpy(gPortOamSubX, gPortOamSubXBuild, sizeof(gPortOamSubX));
+    memcpy(gPortOamSubY, gPortOamSubYBuild, sizeof(gPortOamSubY));
+    memcpy(gPortOamSubWorld, gPortOamSubWorldBuild, sizeof(gPortOamSubWorld));
+    memcpy(gPortOamSubYCarry, gPortOamSubYCarryBuild, sizeof(gPortOamSubYCarry));
+    Port_Subpix_UpdateBgState();
+    gPortScrollSubXLatched = gPortScrollSubX;
+    gPortScrollSubYLatched = gPortScrollSubY;
+    gPortOamScrollDeltaX = (s16)((gOAMControls._4 - gRoomControls.aff_x) - gRoomControls.scroll_x);
+    gPortOamScrollDeltaY = (s16)((gOAMControls._6 - gRoomControls.aff_y) - gRoomControls.scroll_y);
 }
 static PortVoxelOamTag sVoxelCtx;
+static u8 sSubXCtx;
+static u8 sSubYCtx;
+static u8 sSubWorldCtx;
+static u8 sSubYCarryCtx;
 
 static inline u32 ReadU32Unaligned(const void* p) {
     u32 v;
@@ -517,6 +622,10 @@ static void RenderSpritePieces(const u8* data, /* pointer to frame data (count b
         gPortVoxelOamTagsBuild[updated & 0x7F].trueX = (s16)x;
         gPortVoxelOamTagsBuild[updated & 0x7F].trueY = (s16)y;
         gPortVoxelOamTagsBuild[updated & 0x7F].parked = parked;
+        gPortOamSubXBuild[updated & 0x7F] = sSubXCtx;
+        gPortOamSubYBuild[updated & 0x7F] = sSubYCtx;
+        gPortOamSubWorldBuild[updated & 0x7F] = sSubWorldCtx;
+        gPortOamSubYCarryBuild[updated & 0x7F] = sSubYCarryCtx;
 
         updated++;
     }
@@ -621,6 +730,9 @@ static void ClearEntityDrawLists(void) {
 typedef struct {
     s32 packed0; /* screenX * 64 + shadowType */
     s32 packed1; /* screenY * 64 + priority   */
+    u8 subX;
+    u8 subY;
+    u8 _pad[2];
 } DeferredEntry;
 
 typedef struct {
@@ -932,6 +1044,13 @@ static void ProcessEntityForDraw(Entity* entity) {
     sVoxelCtx.kind = PORT_VOXEL_OAM_ENTITY;
     sVoxelCtx.layer = entity->collisionLayer;
     sVoxelCtx.groundY = (s16)(y - entity->z.HALF.HI);
+    {
+        u32 yzLo = (u32)(u16)entity->y.HALF.LO + (u32)(u16)entity->z.HALF.LO;
+        sSubXCtx = (u8)(((u32)(u16)entity->x.HALF.LO) >> 8);
+        sSubYCtx = (u8)((yzLo >> 8) & 0xFFu);
+        sSubYCarryCtx = (u8)(yzLo >> 16);
+        sSubWorldCtx = 1;
+    }
 
     /* Check shadow flag (bit 3 of spritePriority byte, offset 0x29) */
     s8 prioRaw = *(s8*)&entity->spritePriority;
@@ -1024,6 +1143,8 @@ static void ProcessEntityForDraw(Entity* entity) {
     de->packed1 = deferY * 64 + prioBits;
     u8 shadowType = (*(u8*)&entity->spriteSettings & 0x30) >> 4;
     de->packed0 = x * 64 + shadowType;
+    de->subX = (u8)((u32)entity->x.HALF.LO >> 8);
+    de->subY = (u8)((u32)entity->y.HALF.LO >> 8);
 }
 
 /* ---- ProcessDrawList (port of sub_080B2534) ---- */
@@ -1033,6 +1154,10 @@ static void ProcessDrawList(EntityDrawList* list) {
             return;
         ProcessEntityForDraw(list->entries[i]);
         sVoxelCtx.kind = PORT_VOXEL_OAM_HUD;
+        sSubXCtx = 0;
+        sSubYCtx = 0;
+        sSubWorldCtx = 0;
+        sSubYCarryCtx = 0;
     }
 }
 
@@ -1162,6 +1287,10 @@ static void ProcessDeferredList(void) {
         const u8* frameData = sShadowFramePtrs[listType];
         if (frameData == NULL)
             continue;
+        sSubXCtx = de->subX;
+        sSubYCtx = de->subY;
+        sSubWorldCtx = 1;
+        sSubYCarryCtx = 0;
         RenderSpritePieces(frameData, (s16)screenX, (s16)screenY, 0, extra);
     }
 }
@@ -1194,6 +1323,10 @@ void ram_DrawEntities(void) {
         sVoxelCtx.kind = PORT_VOXEL_OAM_DECAL;
         ProcessDeferredList();
         sVoxelCtx.kind = PORT_VOXEL_OAM_HUD;
+        sSubXCtx = 0;
+        sSubYCtx = 0;
+        sSubWorldCtx = 0;
+        sSubYCarryCtx = 0;
 
         /* NOTE: do NOT clear list->count here. The list is cleared at
          * the start of ram_UpdateEntities (mode=0) so registrations

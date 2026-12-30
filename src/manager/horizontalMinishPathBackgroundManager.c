@@ -43,6 +43,21 @@ void HorizontalMinishPathBackgroundManager_OnEnterRoom(HorizontalMinishPathBackg
 
 void sub_08057F20(HorizontalMinishPathBackgroundManager* this) {
     u32 tmp;
+#ifdef PC_PORT
+    extern s16 gPortScrollSubX;
+    extern s16 gPortScrollSubY;
+    extern void Port_Subpix_SetParallax(u8 bg1SubX, u8 bg1SubY, u8 bg3SubX, u8 bg3SubY);
+    const s32 relX = gRoomControls.scroll_x - gRoomControls.origin_x;
+    const s32 relY = gRoomControls.scroll_y - gRoomControls.origin_y;
+    const s32 relXq8 = (relX << 8) + (s32)gPortScrollSubX;
+    const s32 relYq8 = (relY << 8) + (s32)gPortScrollSubY;
+    const s32 bg3Xq8 = relXq8 + (relXq8 >> 3);
+    const s32 bg3Yq8 = (0x30 << 8) - (((0x30 << 8) - relYq8) >> 2);
+    const s32 bg1Xq8 = relXq8 + (relXq8 >> 2);
+    const s32 bg1Yq8 = (0x30 << 8) - (((0x30 << 8) - relYq8) >> 1);
+    Port_Subpix_SetParallax((u8)(bg1Xq8 & 0xFF), (u8)(bg1Yq8 & 0xFF),
+                            (u8)(bg3Xq8 & 0xFF), (u8)(bg3Yq8 & 0xFF));
+#endif
     tmp = gRoomControls.scroll_x - gRoomControls.origin_x;
     tmp = tmp + (tmp >> 3) + (0x400 - gRoomControls.width) / 2;
     gScreen.bg3.xOffset = tmp & 0xF;

@@ -126,12 +126,44 @@ uint bg_text_pixel(int bg, int x, int line, out uint pal_index) {
     int mv = mosaic_on ? int(((mosaic_reg >> 4u) & 0xFu) + 1u) : 1;
 
     int eff_line = (mv == 1) ? line : (line / mv) * mv;
-    int src_y = (eff_line + scroll_y) & (map_h * 8 - 1);
+    int eff_x = (mh == 1) ? sample_x : (sample_x / mh) * mh;
+    int src_y;
+    int src_x;
+#ifdef PPU_SUBPIXEL_SUPPORT
+    if (params.subpix.x != 0 && gPpuScale > 1 && bg == 3 && params.bg3sub.x != 0) {
+        int b3_sx = params.bg3sub.w & 0xFF;
+        int b3_sy = (params.bg3sub.w >> 8) & 0xFF;
+        /* mode 1 = BG3 cloud overlay (add cam_sub), mode 2 = parallax (already absolute). */
+        int add_cx = (params.bg3sub.x == 1) ? params.subpix.y : 0;
+        int add_cy = (params.bg3sub.x == 1) ? params.subpix.z : 0;
+        int sub_ox = (gSubX * 256) / gPpuScale + b3_sx + add_cx;
+        int sub_oy = (gSubY * 256) / gPpuScale + b3_sy + add_cy;
+        src_y = ((((eff_line + (params.bg3sub.z & 0x1FF)) << 8) + sub_oy) >> 8) & (map_h * 8 - 1);
+        src_x = ((((eff_x + (params.bg3sub.y & 0x1FF)) << 8) + sub_ox) >> 8) & (map_w * 8 - 1);
+    } else if (params.subpix.x != 0 && gPpuScale > 1 && bg == 1 && params.bg3sub.x == 2) {
+        int b1_sx = (params.bg3sub.w >> 16) & 0xFF;
+        int b1_sy = (params.bg3sub.w >> 24) & 0xFF;
+        int sub_ox = (gSubX * 256) / gPpuScale + b1_sx;
+        int sub_oy = (gSubY * 256) / gPpuScale + b1_sy;
+        src_y = ((((eff_line + (params.bgscroll.y & 0x1FF)) << 8) + sub_oy) >> 8) & (map_h * 8 - 1);
+        src_x = ((((eff_x + (params.bgscroll.x & 0x1FF)) << 8) + sub_ox) >> 8) & (map_w * 8 - 1);
+    } else if (params.subpix.x != 0 && gPpuScale > 1 && (bg == 1 || bg == 2)) {
+        bool bg_tracks = (bg == 1) ? ((params.subpix.w & 0x10000) != 0)
+                                   : ((params.subpix.w & 0x20000) != 0);
+        int lscroll_x = (bg == 1) ? params.bgscroll.x : params.bgscroll.z;
+        int lscroll_y = (bg == 1) ? params.bgscroll.y : params.bgscroll.w;
+        int sub_ox = bg_tracks ? ((gSubX * 256) / gPpuScale + params.subpix.y) : 0;
+        int sub_oy = bg_tracks ? ((gSubY * 256) / gPpuScale + params.subpix.z) : 0;
+        src_y = ((((eff_line + (lscroll_y & 0x1FF)) << 8) + sub_oy) >> 8) & (map_h * 8 - 1);
+        src_x = ((((eff_x + (lscroll_x & 0x1FF)) << 8) + sub_ox) >> 8) & (map_w * 8 - 1);
+    } else
+#endif
+    {
+        src_y = (eff_line + scroll_y) & (map_h * 8 - 1);
+        src_x = (eff_x + scroll_x) & (map_w * 8 - 1);
+    }
     int tile_row = src_y / 8;
     int pixel_y = src_y % 8;
-
-    int eff_x = (mh == 1) ? sample_x : (sample_x / mh) * mh;
-    int src_x = (eff_x + scroll_x) & (map_w * 8 - 1);
     int tile_col = src_x / 8;
     int pixel_x = src_x % 8;
 
@@ -281,21 +313,31 @@ bool obj_resolve(int x, int line, uint line_dispcnt, out uint out_col, out int o
             bw *= 2;
             bh *= 2;
         }
+        int obj_pad = 0;
+        bool obj_is_world = false;
+#ifdef PPU_SUBPIXEL_SUPPORT
+        if (!affine && params.subpix.x != 0 && gPpuScale > 1) {
+            obj_is_world = ((params.oamworld[i >> 5] >> uint(i & 31)) & 1u) != 0u;
+            if (obj_is_world) {
+                obj_pad = 2;
+            }
+        }
+#endif
         int obj_y = int(attr0 & 0xFFu);
         if (obj_y >= 160) {
             obj_y -= 256;
         }
-        if (line < obj_y || line >= obj_y + bh) {
+        if (line < obj_y - obj_pad || line >= obj_y + bh + obj_pad) {
             continue;
         }
         int obj_x = int(attr1 & 0x1FFu);
         if (obj_x >= frame_width) {
             obj_x -= 512;
         }
-        if (obj_x + bw <= 0 || obj_x >= viewport) {
+        if (obj_x + bw + obj_pad <= 0 || obj_x - obj_pad >= viewport) {
             continue;
         }
-        if (x < obj_x || x >= obj_x + bw) {
+        if (x < obj_x - obj_pad || x >= obj_x + bw + obj_pad) {
             continue;
         }
 
@@ -343,11 +385,29 @@ bool obj_resolve(int x, int line, uint line_dispcnt, out uint out_col, out int o
         } else {
             bool hflip = ((attr1 >> 12u) & 1u) != 0u;
             bool vflip = ((attr1 >> 13u) & 1u) != 0u;
-            int draw_x = hflip ? (obj_w - 1 - eff_sx) : eff_sx;
-            int draw_y = eff_line - obj_y;
-            if (vflip) {
-                draw_y = obj_h - 1 - draw_y;
+            int se_x = eff_sx;
+            int se_y = eff_line - obj_y;
+#ifdef PPU_SUBPIXEL_SUPPORT
+            if (obj_is_world) {
+                int widx = i >> 1;
+                uint packed = params.oamsub[widx >> 2][widx & 3];
+                uint entry = ((i & 1) != 0) ? (packed >> 16u) : (packed & 0xFFFFu);
+                int osub_x = int(entry & 0xFFu);
+                int osub_y = int((entry >> 8u) & 0xFFu);
+                int y_carry = ((params.oamycarry[i >> 5] >> uint(i & 31)) & 1u) != 0u ? 1 : 0;
+                int oam_dx = (params.subpix.w << 24) >> 24;
+                int oam_dy = (params.subpix.w << 16) >> 24;
+                int rel_x = (oam_dx << 8) + osub_x - params.subpix.y;
+                int rel_y = ((oam_dy + y_carry) << 8) + osub_y - params.subpix.z;
+                se_x = ((eff_sx << 8) + (gSubX * 256) / gPpuScale - rel_x) >> 8;
+                se_y = (((eff_line - obj_y) << 8) + (gSubY * 256) / gPpuScale - rel_y) >> 8;
+                if (se_x < 0 || se_x >= obj_w || se_y < 0 || se_y >= obj_h) {
+                    continue;
+                }
             }
+#endif
+            int draw_x = hflip ? (obj_w - 1 - se_x) : se_x;
+            int draw_y = vflip ? (obj_h - 1 - se_y) : se_y;
             tex_x = draw_x;
             tex_y = draw_y;
         }
