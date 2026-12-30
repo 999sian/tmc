@@ -229,6 +229,15 @@ static void DrawRibbonDisplayTab(void) {
                    Port_PPU_CycleFilter);
 
         if (gpuActive && Port_GPU_GetFilter() == PORT_GPU_FILTER_HD2D) {
+            const bool presetActive = (Port_GlslpRuntime_IsActive() != 0);
+            if (presetActive) {
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                ImGui::TextDisabled("  HD-2D");
+                ImGui::TableSetColumnIndex(1);
+                ImGui::TextDisabled("(overridden by active shader preset)");
+            }
+            ImGui::BeginDisabled(presetActive);
             auto Hd2dSlider = [](const char* label, const char* id, float (*getter)(void), void (*setter)(float)) {
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0); ImGui::Text("  %s", label);
@@ -252,6 +261,7 @@ static void DrawRibbonDisplayTab(void) {
                 Port_Config_SetHd2dDayNight(dn);
             }
             RandoUi_HelpTooltip("Gentle 3-minute day / dusk / night ambient tint in outdoor areas only.");
+            ImGui::EndDisabled();
         }
 
         ImGui::EndTable();
