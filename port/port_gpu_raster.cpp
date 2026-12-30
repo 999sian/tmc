@@ -33,7 +33,7 @@ enum {
     SSBO_OBJ_CULL = 7,
     SSBO_SLOT_COUNT = 8
 };
-/* Binds all 8: +per-line OBJ candidate cull. */
+/* Binds all 8 (SDL_GPU per-stage limit): +per-line OBJ candidate cull. */
 #define PORT_GPU_RASTER_NUM_SSBO 8
 struct PortGpuRaster {
     SDL_GPUDevice* device = nullptr;
@@ -77,13 +77,16 @@ struct PortGpuRaster {
     std::vector<uint32_t> cull_scratch;
 };
 
-/* std140 mirror of ppu_raster.frag's Params (five 16-byte vectors). */
+/* std140 mirror of ppu_raster.frag's Params (7 + 16 = 23 16-byte vectors). */
 struct RasterParams {
-    int32_t geom[4];   /* width, height, mode, affine */
-    uint32_t misc[4];  /* frame_dispcnt, pad, pad, pad */
-    int32_t ws[4];     /* bg_clip_x, ws_cols, hud_right_anchor, hud_right_native_x */
-    int32_t wsmsg[4];  /* msg_shift, msg_x0, msg_x1, (msg_y0<<16|msg_y1) */
-    int32_t wsbase[4]; /* per-BG shadow_base_tile (<0 = none) */
+    int32_t geom[4];    /* width, height, mode, affine */
+    uint32_t misc[4];   /* frame_dispcnt, io_uniform, scale, pad */
+    int32_t ws[4];      /* bg_clip_x, ws_cols, hud_right_anchor, hud_right_native_x */
+    int32_t wsmsg[4];   /* msg_shift, msg_x0, msg_x1, (msg_y0<<16|msg_y1) */
+    int32_t wsbase[4];  /* per-BG shadow_base_tile (<0 = none) */
+    int32_t subpix[4];  /* enabled(0/1), cam_sub_x, cam_sub_y, pad */
+    int32_t bgscroll[4]; /* latched bg1_x, bg1_y, bg2_x, bg2_y */
+    uint32_t oamsub[64]; /* 128 sprites, 2 per u32: (subX | (subY << 8)) */
 };
 
 static SDL_GPUShader* make_shader(SDL_GPUDevice* dev, SDL_GPUShaderFormat format, const char* entrypoint,
@@ -327,9 +330,12 @@ static bool record_frame(PortGpuRaster* r, const PortGpuRasterFrame* f, SDL_GPUC
         }
     }
 
-    /* Build the per-line OBJ candidate lists (stride 129). */
+    /* Build the per-line OBJ candidate lists (stride 129). Pad non-affine
+     * sprite bounds by 1px when sub-pixel rendering is active so adjacent OAM
+     * pieces and shifted sprite edges never clip or leave seams. */
     r->cull_scratch.assign((size_t)f->frame_height * PORT_GPU_OBJ_CULL_STRIDE, 0);
-    Port_GpuObjCull_Build(f->oam, f->frame_width, f->frame_height, r->cull_scratch.data());
+    Port_GpuObjCull_BuildPadded(f->oam, f->frame_width, f->frame_height, f->subpixel_enabled ? 2 : 0,
+                                r->cull_scratch.data());
 
     /* Coalesce all SSBO uploads into one arena (one map/unmap), then one copy
      * per slot — replaces 8 separate map/unmap pairs, the raster's hot cost. */
@@ -372,6 +378,23 @@ static bool record_frame(PortGpuRaster* r, const PortGpuRasterFrame* f, SDL_GPUC
     p.wsmsg[3] = (f->ws_msg_y0 << 16) | (f->ws_msg_y1 & 0xFFFF);
     for (int i = 0; i < 4; ++i) {
         p.wsbase[i] = (f->ws_shadow && f->ws_shadow_base_tile[i] >= 0) ? f->ws_shadow_base_tile[i] : -1;
+    }
+    p.subpix[0] = f->subpixel_enabled ? 1 : 0;
+    p.subpix[1] = f->scroll_sub_x;
+    p.subpix[2] = f->scroll_sub_y;
+    p.subpix[3] = (int32_t)(((uint32_t)(uint8_t)f->oam_scroll_dx) | ((uint32_t)(uint8_t)f->oam_scroll_dy << 8u));
+    p.bgscroll[0] = f->bg1_scroll_x;
+    p.bgscroll[1] = f->bg1_scroll_y;
+    p.bgscroll[2] = f->bg2_scroll_x;
+    p.bgscroll[3] = f->bg2_scroll_y;
+    if (f->subpixel_enabled && f->oam_sub_x && f->oam_sub_y) {
+        for (int i = 0; i < 64; ++i) {
+            const int i0 = i * 2;
+            const int i1 = i0 + 1;
+            const uint32_t lo = (uint32_t)f->oam_sub_x[i0] | ((uint32_t)f->oam_sub_y[i0] << 8u);
+            const uint32_t hi = (uint32_t)f->oam_sub_x[i1] | ((uint32_t)f->oam_sub_y[i1] << 8u);
+            p.oamsub[i] = lo | (hi << 16u);
+        }
     }
 
     SDL_GPUColorTargetInfo ct;

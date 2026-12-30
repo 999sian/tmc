@@ -55,10 +55,38 @@ extern u32 gFrameObjLists[50016];
  * an entity (or its deferred shadow) is being drawn. */
 PortVoxelOamTag gPortVoxelOamTagsBuild[128];
 PortVoxelOamTag gPortVoxelOamTags[128];
+/* Fractional Q8.8 residual (0..255 = 0..255/256 px) per OAM slot for optional
+ * sub-pixel sprite rendering in the supersampled GPU PPU rasterizer. */
+u8 gPortOamSubXBuild[128];
+u8 gPortOamSubYBuild[128];
+u8 gPortOamSubX[128];
+u8 gPortOamSubY[128];
+s16 gPortScrollSubXLatched = 0;
+s16 gPortScrollSubYLatched = 0;
+s16 gPortBg1ScrollXLatched = 0;
+s16 gPortBg1ScrollYLatched = 0;
+s16 gPortBg2ScrollXLatched = 0;
+s16 gPortBg2ScrollYLatched = 0;
+s16 gPortOamScrollDeltaX = 0;
+s16 gPortOamScrollDeltaY = 0;
+extern s16 gPortScrollSubX;
+extern s16 gPortScrollSubY;
 void Port_Voxel_LatchOamTags(void) {
     memcpy(gPortVoxelOamTags, gPortVoxelOamTagsBuild, sizeof(gPortVoxelOamTags));
+    memcpy(gPortOamSubX, gPortOamSubXBuild, sizeof(gPortOamSubX));
+    memcpy(gPortOamSubY, gPortOamSubYBuild, sizeof(gPortOamSubY));
+    gPortScrollSubXLatched = gPortScrollSubX;
+    gPortScrollSubYLatched = gPortScrollSubY;
+    gPortBg1ScrollXLatched = (s16)gScreen.bg1.xOffset;
+    gPortBg1ScrollYLatched = (s16)gScreen.bg1.yOffset;
+    gPortBg2ScrollXLatched = (s16)gScreen.bg2.xOffset;
+    gPortBg2ScrollYLatched = (s16)gScreen.bg2.yOffset;
+    gPortOamScrollDeltaX = (s16)((gOAMControls._4 - gRoomControls.aff_x) - gRoomControls.scroll_x);
+    gPortOamScrollDeltaY = (s16)((gOAMControls._6 - gRoomControls.aff_y) - gRoomControls.scroll_y);
 }
 static PortVoxelOamTag sVoxelCtx;
+static u8 sSubXCtx;
+static u8 sSubYCtx;
 
 static inline u32 ReadU32Unaligned(const void* p) {
     u32 v;
@@ -517,6 +545,8 @@ static void RenderSpritePieces(const u8* data, /* pointer to frame data (count b
         gPortVoxelOamTagsBuild[updated & 0x7F].trueX = (s16)x;
         gPortVoxelOamTagsBuild[updated & 0x7F].trueY = (s16)y;
         gPortVoxelOamTagsBuild[updated & 0x7F].parked = parked;
+        gPortOamSubXBuild[updated & 0x7F] = sSubXCtx;
+        gPortOamSubYBuild[updated & 0x7F] = sSubYCtx;
 
         updated++;
     }
@@ -621,6 +651,9 @@ static void ClearEntityDrawLists(void) {
 typedef struct {
     s32 packed0; /* screenX * 64 + shadowType */
     s32 packed1; /* screenY * 64 + priority   */
+    u8 subX;
+    u8 subY;
+    u8 _pad[2];
 } DeferredEntry;
 
 typedef struct {
@@ -932,6 +965,8 @@ static void ProcessEntityForDraw(Entity* entity) {
     sVoxelCtx.kind = PORT_VOXEL_OAM_ENTITY;
     sVoxelCtx.layer = entity->collisionLayer;
     sVoxelCtx.groundY = (s16)(y - entity->z.HALF.HI);
+    sSubXCtx = (u8)((u32)entity->x.HALF.LO >> 8);
+    sSubYCtx = (u8)(((u32)entity->y.HALF.LO + (u32)entity->z.HALF.LO) >> 8);
 
     /* Check shadow flag (bit 3 of spritePriority byte, offset 0x29) */
     s8 prioRaw = *(s8*)&entity->spritePriority;
@@ -1024,6 +1059,8 @@ static void ProcessEntityForDraw(Entity* entity) {
     de->packed1 = deferY * 64 + prioBits;
     u8 shadowType = (*(u8*)&entity->spriteSettings & 0x30) >> 4;
     de->packed0 = x * 64 + shadowType;
+    de->subX = (u8)((u32)entity->x.HALF.LO >> 8);
+    de->subY = (u8)((u32)entity->y.HALF.LO >> 8);
 }
 
 /* ---- ProcessDrawList (port of sub_080B2534) ---- */
@@ -1033,6 +1070,8 @@ static void ProcessDrawList(EntityDrawList* list) {
             return;
         ProcessEntityForDraw(list->entries[i]);
         sVoxelCtx.kind = PORT_VOXEL_OAM_HUD;
+        sSubXCtx = 0;
+        sSubYCtx = 0;
     }
 }
 
@@ -1162,6 +1201,8 @@ static void ProcessDeferredList(void) {
         const u8* frameData = sShadowFramePtrs[listType];
         if (frameData == NULL)
             continue;
+        sSubXCtx = de->subX;
+        sSubYCtx = de->subY;
         RenderSpritePieces(frameData, (s16)screenX, (s16)screenY, 0, extra);
     }
 }
@@ -1194,6 +1235,8 @@ void ram_DrawEntities(void) {
         sVoxelCtx.kind = PORT_VOXEL_OAM_DECAL;
         ProcessDeferredList();
         sVoxelCtx.kind = PORT_VOXEL_OAM_HUD;
+        sSubXCtx = 0;
+        sSubYCtx = 0;
 
         /* NOTE: do NOT clear list->count here. The list is cleared at
          * the start of ram_UpdateEntities (mode=0) so registrations

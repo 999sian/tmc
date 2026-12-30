@@ -15,6 +15,10 @@ static const int kObjW[12] = { 8, 16, 32, 64, 16, 32, 32, 64, 8, 8, 16, 32 };
 static const int kObjH[12] = { 8, 16, 32, 64, 8, 8, 16, 32, 16, 32, 32, 64 };
 
 void Port_GpuObjCull_Build(const uint16_t* oam, int frame_width, int frame_height, uint32_t* out) {
+    Port_GpuObjCull_BuildPadded(oam, frame_width, frame_height, 0, out);
+}
+
+void Port_GpuObjCull_BuildPadded(const uint16_t* oam, int frame_width, int frame_height, int pad, uint32_t* out) {
     const int viewport = frame_width; /* MODE1_GBA_VIEWPORT_X == frame width */
 
     for (int line = 0; line < frame_height; ++line) {
@@ -44,18 +48,19 @@ void Port_GpuObjCull_Build(const uint16_t* oam, int frame_width, int frame_heigh
                 bw *= 2;
                 bh *= 2;
             }
+            int epad = affine ? 0 : pad;
             int obj_y = attr0 & 0xFF;
             if (obj_y >= 160) {
                 obj_y -= 256;
             }
-            if (line < obj_y || line >= obj_y + bh) {
+            if (line < obj_y - epad || line >= obj_y + bh + epad) {
                 continue; /* vertical cull — matches obj_resolve */
             }
             int obj_x = attr1 & 0x1FF;
             if (obj_x >= frame_width) {
                 obj_x -= 512;
             }
-            if (obj_x + bw <= 0 || obj_x >= viewport) {
+            if (obj_x + bw + epad <= 0 || obj_x - epad >= viewport) {
                 continue; /* horizontal frustum cull */
             }
 

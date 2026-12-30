@@ -32,6 +32,11 @@ extern "C" {
  * width (== the OBJ viewport clip). */
 void Port_GpuObjCull_Build(const uint16_t* oam, int frame_width, int frame_height, uint32_t* out);
 
+/* Same as Port_GpuObjCull_Build, optionally expanding non-affine sprite bounds
+ * by `pad` pixels on each side (e.g. pad=1 for sub-pixel sprite rendering so
+ * adjacent OAM pieces and sprite edges never clip or leave seams). */
+void Port_GpuObjCull_BuildPadded(const uint16_t* oam, int frame_width, int frame_height, int pad, uint32_t* out);
+
 #ifdef __cplusplus
 }
 #endif
