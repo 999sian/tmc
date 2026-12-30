@@ -1379,12 +1379,16 @@ static bool Port_PPU_TryGpuRaster(void) {
             if (Port_Config_GetSubpixelCamera()) {
                 extern uint8_t gPortOamSubX[128];
                 extern uint8_t gPortOamSubY[128];
+                extern uint8_t gPortOamSubWorld[128];
+                extern uint8_t gPortOamSubYCarry[128];
                 extern int16_t gPortScrollSubXLatched;
                 extern int16_t gPortScrollSubYLatched;
                 extern int16_t gPortBg1ScrollXLatched;
                 extern int16_t gPortBg1ScrollYLatched;
                 extern int16_t gPortBg2ScrollXLatched;
                 extern int16_t gPortBg2ScrollYLatched;
+                extern uint8_t gPortBg1TracksCam;
+                extern uint8_t gPortBg2TracksCam;
                 extern int16_t gPortOamScrollDeltaX;
                 extern int16_t gPortOamScrollDeltaY;
                 sf.subpixel_enabled = true;
@@ -1394,13 +1398,27 @@ static bool Port_PPU_TryGpuRaster(void) {
                 sf.bg1_scroll_y = gPortBg1ScrollYLatched;
                 sf.bg2_scroll_x = gPortBg2ScrollXLatched;
                 sf.bg2_scroll_y = gPortBg2ScrollYLatched;
+                sf.bg1_tracks_cam = gPortBg1TracksCam != 0;
+                sf.bg2_tracks_cam = gPortBg2TracksCam != 0;
                 sf.oam_scroll_dx = gPortOamScrollDeltaX;
                 sf.oam_scroll_dy = gPortOamScrollDeltaY;
                 sf.oam_sub_x = gPortOamSubX;
                 sf.oam_sub_y = gPortOamSubY;
+                sf.oam_sub_world = gPortOamSubWorld;
+                sf.oam_y_carry = gPortOamSubYCarry;
             }
             if (!Port_GpuRaster_RenderReadback(sGpuRaster, &sf, sScaledBufStorage, sw)) {
                 return false;
+            }
+            /* Keep the native framebuffer fresh for F9 screenshots, shm
+             * publishing, edge-fill sampling, and colour-correction without
+             * running a second GPU pass. */
+            for (int y = 0; y < f.frame_height; ++y) {
+                const uint32_t* srcRow = &sScaledBufStorage[(size_t)(y * S) * (size_t)sw];
+                uint32_t* dstRow = &virtuappu_frame_buffer[(size_t)y * (size_t)pitch];
+                for (int x = 0; x < f.frame_width; ++x) {
+                    dstRow[x] = srcRow[x * S];
+                }
             }
             Port_PPU_ColorCorrectBuffer(sScaledBufStorage, sw * sh);
             sSuperW = sw;

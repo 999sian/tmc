@@ -59,34 +59,58 @@ PortVoxelOamTag gPortVoxelOamTags[128];
  * sub-pixel sprite rendering in the supersampled GPU PPU rasterizer. */
 u8 gPortOamSubXBuild[128];
 u8 gPortOamSubYBuild[128];
+u8 gPortOamSubWorldBuild[128];
+u8 gPortOamSubYCarryBuild[128];
 u8 gPortOamSubX[128];
 u8 gPortOamSubY[128];
+u8 gPortOamSubWorld[128];
+u8 gPortOamSubYCarry[128];
 s16 gPortScrollSubXLatched = 0;
 s16 gPortScrollSubYLatched = 0;
 s16 gPortBg1ScrollXLatched = 0;
 s16 gPortBg1ScrollYLatched = 0;
 s16 gPortBg2ScrollXLatched = 0;
 s16 gPortBg2ScrollYLatched = 0;
+u8 gPortBg1TracksCam = 0;
+u8 gPortBg2TracksCam = 0;
 s16 gPortOamScrollDeltaX = 0;
 s16 gPortOamScrollDeltaY = 0;
 extern s16 gPortScrollSubX;
 extern s16 gPortScrollSubY;
-void Port_Voxel_LatchOamTags(void) {
-    memcpy(gPortVoxelOamTags, gPortVoxelOamTagsBuild, sizeof(gPortVoxelOamTags));
-    memcpy(gPortOamSubX, gPortOamSubXBuild, sizeof(gPortOamSubX));
-    memcpy(gPortOamSubY, gPortOamSubYBuild, sizeof(gPortOamSubY));
-    gPortScrollSubXLatched = gPortScrollSubX;
-    gPortScrollSubYLatched = gPortScrollSubY;
+static void Port_Subpix_UpdateBgState(void) {
+    const s32 roomOffX = (gRoomControls.scroll_x - gRoomControls.origin_x) & 0xf;
+    const s32 roomOffY = ((gRoomControls.scroll_y - gRoomControls.origin_y) & 0xf) + 8;
     gPortBg1ScrollXLatched = (s16)gScreen.bg1.xOffset;
     gPortBg1ScrollYLatched = (s16)gScreen.bg1.yOffset;
     gPortBg2ScrollXLatched = (s16)gScreen.bg2.xOffset;
     gPortBg2ScrollYLatched = (s16)gScreen.bg2.yOffset;
+    gPortBg1TracksCam = (gScreen.bg1.xOffset == roomOffX && gScreen.bg1.yOffset == roomOffY) ? 1 : 0;
+    gPortBg2TracksCam = (gScreen.bg2.xOffset == roomOffX && gScreen.bg2.yOffset == roomOffY) ? 1 : 0;
+}
+void Port_Subpix_LatchBgOnly(void) {
+    Port_Subpix_UpdateBgState();
+    gPortScrollSubXLatched = 0;
+    gPortScrollSubYLatched = 0;
+    gPortOamScrollDeltaX = 0;
+    gPortOamScrollDeltaY = 0;
+}
+void Port_Voxel_LatchOamTags(void) {
+    memcpy(gPortVoxelOamTags, gPortVoxelOamTagsBuild, sizeof(gPortVoxelOamTags));
+    memcpy(gPortOamSubX, gPortOamSubXBuild, sizeof(gPortOamSubX));
+    memcpy(gPortOamSubY, gPortOamSubYBuild, sizeof(gPortOamSubY));
+    memcpy(gPortOamSubWorld, gPortOamSubWorldBuild, sizeof(gPortOamSubWorld));
+    memcpy(gPortOamSubYCarry, gPortOamSubYCarryBuild, sizeof(gPortOamSubYCarry));
+    Port_Subpix_UpdateBgState();
+    gPortScrollSubXLatched = gPortScrollSubX;
+    gPortScrollSubYLatched = gPortScrollSubY;
     gPortOamScrollDeltaX = (s16)((gOAMControls._4 - gRoomControls.aff_x) - gRoomControls.scroll_x);
     gPortOamScrollDeltaY = (s16)((gOAMControls._6 - gRoomControls.aff_y) - gRoomControls.scroll_y);
 }
 static PortVoxelOamTag sVoxelCtx;
 static u8 sSubXCtx;
 static u8 sSubYCtx;
+static u8 sSubWorldCtx;
+static u8 sSubYCarryCtx;
 
 static inline u32 ReadU32Unaligned(const void* p) {
     u32 v;
@@ -547,6 +571,8 @@ static void RenderSpritePieces(const u8* data, /* pointer to frame data (count b
         gPortVoxelOamTagsBuild[updated & 0x7F].parked = parked;
         gPortOamSubXBuild[updated & 0x7F] = sSubXCtx;
         gPortOamSubYBuild[updated & 0x7F] = sSubYCtx;
+        gPortOamSubWorldBuild[updated & 0x7F] = sSubWorldCtx;
+        gPortOamSubYCarryBuild[updated & 0x7F] = sSubYCarryCtx;
 
         updated++;
     }
@@ -965,8 +991,13 @@ static void ProcessEntityForDraw(Entity* entity) {
     sVoxelCtx.kind = PORT_VOXEL_OAM_ENTITY;
     sVoxelCtx.layer = entity->collisionLayer;
     sVoxelCtx.groundY = (s16)(y - entity->z.HALF.HI);
-    sSubXCtx = (u8)((u32)entity->x.HALF.LO >> 8);
-    sSubYCtx = (u8)(((u32)entity->y.HALF.LO + (u32)entity->z.HALF.LO) >> 8);
+    {
+        u32 yzLo = (u32)(u16)entity->y.HALF.LO + (u32)(u16)entity->z.HALF.LO;
+        sSubXCtx = (u8)(((u32)(u16)entity->x.HALF.LO) >> 8);
+        sSubYCtx = (u8)((yzLo >> 8) & 0xFFu);
+        sSubYCarryCtx = (u8)(yzLo >> 16);
+        sSubWorldCtx = 1;
+    }
 
     /* Check shadow flag (bit 3 of spritePriority byte, offset 0x29) */
     s8 prioRaw = *(s8*)&entity->spritePriority;
@@ -1072,6 +1103,8 @@ static void ProcessDrawList(EntityDrawList* list) {
         sVoxelCtx.kind = PORT_VOXEL_OAM_HUD;
         sSubXCtx = 0;
         sSubYCtx = 0;
+        sSubWorldCtx = 0;
+        sSubYCarryCtx = 0;
     }
 }
 
@@ -1203,6 +1236,8 @@ static void ProcessDeferredList(void) {
             continue;
         sSubXCtx = de->subX;
         sSubYCtx = de->subY;
+        sSubWorldCtx = 1;
+        sSubYCarryCtx = 0;
         RenderSpritePieces(frameData, (s16)screenX, (s16)screenY, 0, extra);
     }
 }
@@ -1237,6 +1272,8 @@ void ram_DrawEntities(void) {
         sVoxelCtx.kind = PORT_VOXEL_OAM_HUD;
         sSubXCtx = 0;
         sSubYCtx = 0;
+        sSubWorldCtx = 0;
+        sSubYCarryCtx = 0;
 
         /* NOTE: do NOT clear list->count here. The list is cleared at
          * the start of ram_UpdateEntities (mode=0) so registrations

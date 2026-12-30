@@ -131,10 +131,12 @@ uint bg_text_pixel(int bg, int x, int line, out uint pal_index) {
     int src_x;
 #ifdef PPU_SUBPIXEL_SUPPORT
     if (params.subpix.x != 0 && gPpuScale > 1 && (bg == 1 || bg == 2)) {
+        bool bg_tracks = (bg == 1) ? ((params.subpix.w & 0x10000) != 0)
+                                   : ((params.subpix.w & 0x20000) != 0);
         int lscroll_x = (bg == 1) ? params.bgscroll.x : params.bgscroll.z;
         int lscroll_y = (bg == 1) ? params.bgscroll.y : params.bgscroll.w;
-        int sub_ox = (gSubX * 256) / gPpuScale + params.subpix.y;
-        int sub_oy = (gSubY * 256) / gPpuScale + params.subpix.z;
+        int sub_ox = bg_tracks ? ((gSubX * 256) / gPpuScale + params.subpix.y) : 0;
+        int sub_oy = bg_tracks ? ((gSubY * 256) / gPpuScale + params.subpix.z) : 0;
         src_y = ((((eff_line + (lscroll_y & 0x1FF)) << 8) + sub_oy) >> 8) & (map_h * 8 - 1);
         src_x = ((((eff_x + (lscroll_x & 0x1FF)) << 8) + sub_ox) >> 8) & (map_w * 8 - 1);
     } else
@@ -365,16 +367,18 @@ bool obj_resolve(int x, int line, uint line_dispcnt, out uint out_col, out int o
             int se_x = eff_sx;
             int se_y = eff_line - obj_y;
 #ifdef PPU_SUBPIXEL_SUPPORT
-            if (params.subpix.x != 0 && gPpuScale > 1) {
+            if (params.subpix.x != 0 && gPpuScale > 1 &&
+                ((params.oamworld[i >> 5] >> uint(i & 31)) & 1u) != 0u) {
                 int widx = i >> 1;
                 uint packed = params.oamsub[widx >> 2][widx & 3];
                 uint entry = ((i & 1) != 0) ? (packed >> 16u) : (packed & 0xFFFFu);
                 int osub_x = int(entry & 0xFFu);
                 int osub_y = int((entry >> 8u) & 0xFFu);
+                int y_carry = ((params.oamycarry[i >> 5] >> uint(i & 31)) & 1u) != 0u ? 1 : 0;
                 int oam_dx = (params.subpix.w << 24) >> 24;
                 int oam_dy = (params.subpix.w << 16) >> 24;
                 int rel_x = (oam_dx << 8) + osub_x - params.subpix.y;
-                int rel_y = (oam_dy << 8) + osub_y - params.subpix.z;
+                int rel_y = ((oam_dy + y_carry) << 8) + osub_y - params.subpix.z;
                 se_x = ((eff_sx << 8) + (gSubX * 256) / gPpuScale - rel_x) >> 8;
                 se_y = (((eff_line - obj_y) << 8) + (gSubY * 256) / gPpuScale - rel_y) >> 8;
                 if (se_x < 0 || se_x >= obj_w || se_y < 0 || se_y >= obj_h) {

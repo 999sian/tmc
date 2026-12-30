@@ -75,8 +75,12 @@ typedef struct PortGpuRasterFrame {
     int32_t bg2_scroll_y;     /* VBlank-latched BG2VOFS synced with OAM */
     int32_t oam_scroll_dx;    /* (gOAMControls._4 - scroll_x) frame-lag delta */
     int32_t oam_scroll_dy;    /* (gOAMControls._6 - scroll_y) frame-lag delta */
-    const uint8_t* oam_sub_x; /* 128 entries, Q0.8 sprite residual (may be NULL) */
-    const uint8_t* oam_sub_y; /* 128 entries, Q0.8 sprite residual (may be NULL) */
+    bool bg1_tracks_cam;      /* true when BG1 scroll matches room camera 1:1 */
+    bool bg2_tracks_cam;      /* true when BG2 scroll matches room camera 1:1 */
+    const uint8_t* oam_sub_x;     /* 128 entries, Q0.8 sprite residual (may be NULL) */
+    const uint8_t* oam_sub_y;     /* 128 entries, Q0.8 sprite residual (may be NULL) */
+    const uint8_t* oam_sub_world; /* 128 entries, 1 = world entity/shadow, 0 = HUD */
+    const uint8_t* oam_y_carry;   /* 128 entries, 1 = carry from (y.LO + z.LO) */
 } PortGpuRasterFrame;
 
 /* Create a rasterizer on `device` from vertex/fragment shader blobs in

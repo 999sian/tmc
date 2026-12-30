@@ -34,12 +34,16 @@ layout(set = 3, binding = 0, std140) uniform Params {
     ivec4 wsmsg;
     /* wsbase: per-BG shadow_base_tile (x=bg0..w=bg3); a value <0 = no shadow */
     ivec4 wsbase;
-    /* subpix: x=enabled(0/1), y=cam_sub_x(Q0.8), z=cam_sub_y(Q0.8), w=pad */
+    /* subpix: x=enabled(0/1), y=cam_sub_x(Q0.8), z=cam_sub_y(Q0.8), w=packed dx/dy/bgflags */
     ivec4 subpix;
     /* bgscroll: VBlank-latched bg1_x, bg1_y, bg2_x, bg2_y synced with OAM. */
     ivec4 bgscroll;
     /* oamsub: 128 sprites packed as 2x16-bit (subX | (subY << 8)) per uint. */
     uvec4 oamsub[16];
+    /* oamworld: 1 bit per sprite (1 = world entity/shadow, 0 = HUD). */
+    uvec4 oamworld;
+    /* oamycarry: 1 bit per sprite (1 = carry from (y.LO + z.LO)). */
+    uvec4 oamycarry;
 } params;
 
 layout(location = 0) out vec4 oColor;
