@@ -228,7 +228,7 @@ static void DrawRibbonDisplayTab(void) {
                    [](char*, size_t) { return Port_PPU_FilterName(); },
                    Port_PPU_CycleFilter);
 
-        if (gpuActive && Port_Config_GetGpuFilter() == 7 /* PORT_GPU_FILTER_HD2D */) {
+        if (gpuActive && Port_GPU_GetFilter() == PORT_GPU_FILTER_HD2D) {
             auto Hd2dSlider = [](const char* label, const char* id, float (*getter)(void), void (*setter)(float)) {
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0); ImGui::Text("  %s", label);

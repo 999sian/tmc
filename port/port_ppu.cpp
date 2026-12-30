@@ -1406,6 +1406,10 @@ static bool Port_PPU_TryGpuRaster(void) {
     }
     return true;
 }
+#else /* !TMC_GPU_RENDERER */
+extern "C" bool Port_PPU_IsGpuRasterActive(void) {
+    return false;
+}
 #endif /* TMC_GPU_RENDERER */
 
 extern "C" void Port_PPU_PresentFrame(void) {

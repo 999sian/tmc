@@ -40,6 +40,7 @@ vec3 bloomExtract(vec3 c, vec3 tint) {
 
 // Subtle luminance S-curve that deepens shadows slightly without clipping whites.
 vec3 storyContrast(vec3 c, float amt) {
+    c = clamp(c, 0.0, 1.0);
     vec3 s = c * c * (3.0 - 2.0 * c);
     return mix(c, s, amt);
 }
