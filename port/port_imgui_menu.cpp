@@ -23,6 +23,7 @@
 
 #include <SDL3/SDL.h>
 #include "port_imgui_menu.h"
+#include "port_i18n.h"
 #include <imgui.h>
 
 /* .glslp runtime hooks (port_glslp_runtime.cpp). File-scope so the F8
@@ -358,6 +359,8 @@ extern "C" bool Port_ImGui_WantsMouse(void) {
     return sImGuiInited && ImGui::GetIO().WantCaptureMouse;
 }
 extern "C" void Port_ImGui_HandleEvent(const SDL_Event* event) {
+    if (event->type == SDL_EVENT_LOCALE_CHANGED)
+        Port_I18n_InvalidateLocaleCache();
     if (!sImGuiInited)
         return;
     ImGui_ImplSDL3_ProcessEvent(event);
@@ -761,78 +764,78 @@ static void DrawRibbon(void) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.20f, 0.20f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.75f, 0.30f, 0.30f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.85f, 0.35f, 0.35f, 1.0f));
-        if (ImGui::Button("Close X", ImVec2(closeW, 0))) {
+        if (ImGui::Button(TR(PORT_STR_CLOSE), ImVec2(closeW, 0))) {
             Port_DebugMenu_Toggle();
         }
         ImGui::PopStyleColor(3);
 
         if (ImGui::BeginTabBar("##ribbonTabs", ImGuiTabBarFlags_None)) {
-            if (ImGui::BeginTabItem("Items")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_ITEMS))) {
                 DrawRibbonItemsTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Display")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_DISPLAY))) {
                 DrawRibbonDisplayTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Saves")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_SAVES))) {
                 DrawRibbonSavesTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Profiles")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_PROFILES))) {
                 DrawRibbonProfilesTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Equip")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_EQUIP))) {
                 DrawRibbonEquipTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Controls")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_CONTROLS))) {
                 DrawRibbonControlsTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Warp")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_WARP))) {
                 DrawRibbonWarpTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Entities")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_ENTITIES))) {
                 DrawRibbonEntitiesTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Flags")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_FLAGS))) {
                 DrawRibbonFlagsTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Memory")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_MEMORY))) {
                 DrawRibbonMemoryTab();
                 ImGui::EndTabItem();
             }
-            if ((!Rando_IsInGameplay() || Rando_IsActive()) && ImGui::BeginTabItem("Randomizer")) {
+            if ((!Rando_IsInGameplay() || Rando_IsActive()) && ImGui::BeginTabItem(TR(PORT_STR_TAB_RANDOMIZER))) {
                 DrawRibbonRandomizerTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Audio")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_AUDIO))) {
                 DrawRibbonAudioTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Accessibility")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_ACCESSIBILITY))) {
                 DrawRibbonAccessibilityTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Reborn")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_REBORN))) {
                 DrawRibbonRebornTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Practice")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_PRACTICE))) {
                 DrawRibbonPracticeTab();
                 ImGui::EndTabItem();
             }
-            if (ImGui::BeginTabItem("Map Editor")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_MAP_EDITOR))) {
                 DrawRibbonMapEditorTab();
                 ImGui::EndTabItem();
             }
 #ifdef TMC_RA
-            if (ImGui::BeginTabItem("Achievements")) {
+            if (ImGui::BeginTabItem(TR(PORT_STR_TAB_ACHIEVEMENTS))) {
                 Port_RA_UI_DrawTab();
                 ImGui::EndTabItem();
             }
@@ -846,29 +849,29 @@ static void DrawRibbon(void) {
          * only way to reach it once skip_launcher has already skipped
          * the prelaunch screen once. */
         bool skipLauncher = Port_Config_GetSkipLauncher();
-        if (ImGui::Checkbox("Skip launcher on future runs", &skipLauncher)) {
+        if (ImGui::Checkbox(TR(PORT_STR_SKIP_LAUNCHER), &skipLauncher)) {
             Port_Config_SetSkipLauncher(skipLauncher);
         }
         bool pauseOnMenuOpen = Port_Config_GetPauseOnMenuOpen();
-        if (ImGui::Checkbox("Pause game while this menu is open", &pauseOnMenuOpen)) {
+        if (ImGui::Checkbox(TR(PORT_STR_PAUSE_ON_MENU), &pauseOnMenuOpen)) {
             Port_Config_SetPauseOnMenuOpen(pauseOnMenuOpen);
         }
         bool confirmQuit = Port_Config_GetConfirmQuit();
-        if (ImGui::Checkbox("Confirm before quitting", &confirmQuit)) {
+        if (ImGui::Checkbox(TR(PORT_STR_CONFIRM_QUIT), &confirmQuit)) {
             Port_Config_SetConfirmQuit(confirmQuit);
         }
         ImGui::SameLine();
-        if (ImGui::Button("Quit to Desktop")) {
+        if (ImGui::Button(TR(PORT_STR_QUIT_TO_DESKTOP))) {
             Port_ImGui_RequestQuitModal();
         }
         bool useRibbon = sRibbonEnabled;
-        if (ImGui::Checkbox("Ribbon mode (uncheck for classic menu)", &useRibbon)) {
+        if (ImGui::Checkbox(TR(PORT_STR_RIBBON_MODE), &useRibbon)) {
             sRibbonEnabled = useRibbon;
             Port_Config_SetRibbonEnabled(useRibbon); /* persist (#146) */
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("(F8 or Select+Start also toggles)");
-        ImGui::TextDisabled("F5/F6 quicksave/load   F9 bug report   -   see the Controls tab for all hotkeys");
+        ImGui::TextDisabled("%s", TR(PORT_STR_HOTKEY_TOGGLE_HINT));
+        ImGui::TextDisabled("%s", TR(PORT_STR_HOTKEY_FOOTER_HINT));
     }
     ImGui::End();
     ImGui::PopStyleVar();

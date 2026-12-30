@@ -12,7 +12,7 @@ static void DrawRibbonFlagsTab(void) {
     /* Flag notifications toggle — persisted to config.json, default off. */
     {
         bool notif = Port_Config_GetDebugFlagNotifications();
-        if (ImGui::Checkbox("Flag notifications (log + on-screen toast on flag set)", &notif))
+        if (ImGui::Checkbox(TR(PORT_STR_FLAG_NOTIFICATIONS), &notif))
             Port_Config_SetDebugFlagNotifications(notif);
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("When enabled, every flag activation is printed to the terminal\nand shown as an on-screen toast notification.");
@@ -21,7 +21,7 @@ static void DrawRibbonFlagsTab(void) {
 
     ImGui::TextUnformatted("Raw save flags (gSave.flags). Bank 0 = global; 1-12 = local pools.");
     ImGui::SetNextItemWidth(220);
-    if (ImGui::BeginCombo("Bank", Port_DebugQuery_FlagBankName(sBank))) {
+    if (ImGui::BeginCombo(TR(PORT_STR_BANK), Port_DebugQuery_FlagBankName(sBank))) {
         for (int b = 0; b < nBanks; ++b) {
             const bool selected = (b == sBank);
             ImGui::PushID(b);
@@ -37,7 +37,7 @@ static void DrawRibbonFlagsTab(void) {
     }
     if (cur >= 0) {
         ImGui::SameLine();
-        if (ImGui::SmallButton("Jump to current area"))
+        if (ImGui::SmallButton(TR(PORT_STR_JUMP_CURRENT_AREA)))
             sBank = cur;
     }
 
@@ -53,13 +53,13 @@ static void DrawRibbonFlagsTab(void) {
     ImGui::InputText("##search_filter", sSearchBuf, sizeof(sSearchBuf));
     ImGui::SameLine();
     if (sSearchBuf[0] != '\0') {
-        if (ImGui::Button("Clear"))
+        if (ImGui::Button(TR(PORT_STR_CLEAR)))
             sSearchBuf[0] = '\0';
         ImGui::SameLine();
     }
-    ImGui::TextUnformatted("Search");
+    ImGui::TextUnformatted(TR(PORT_STR_SEARCH));
     ImGui::SameLine();
-    ImGui::Checkbox("Show only active", &sShowOnlyActive);
+    ImGui::Checkbox(TR(PORT_STR_SHOW_ONLY_ACTIVE), &sShowOnlyActive);
 
     /* Candidate list, rebuilt only when the search text / bank change. "Show
      * only active" rescans every frame (membership depends on live flag bits

@@ -146,6 +146,7 @@ int sVoxelPitch = 50;
 int sPreferredRegion = -1;
 std::string sRomPatch;
 int sPreferredLanguage = -1;
+int sUiLanguage = 0;
 /* Widescreen pillarbox config — applied in port_ppu.cpp's present path.
  * The frame fills as much of the window as its aspect allows; whatever the
  * frame can't cover (title screen, one-screen 240px rooms) defaults to the
@@ -396,6 +397,7 @@ const BoolCfg kBoolCfg[] = {
 };
 const IntCfg kIntCfg[] = {
     { "preferred_region", &sPreferredRegion, -1 },      { "preferred_language", &sPreferredLanguage, -1 },
+    { "ui_language", &sUiLanguage, 0 },
     { "rando_item_pool", &sRandoItemPool, 0 },          { "rando_tunic_color", &sRandoTunicColor, 0 },
     { "rando_heart_color", &sRandoHeartColor, 0 },      { "rando_tricks", &sRandoTricks, 0 },
     { "rando_accessibility", &sRandoAccessibility, 0 }, { "voxel_pitch", &sVoxelPitch, 50 },
@@ -1189,6 +1191,16 @@ extern "C" int Port_Config_PreferredLanguage(void) {
 extern "C" void Port_Config_SetPreferredLanguage(int lang) {
     sPreferredLanguage = lang;
     sConfigJson["preferred_language"] = lang;
+    SaveConfig();
+}
+
+extern "C" int Port_Config_UiLanguage(void) {
+    return sUiLanguage;
+}
+
+extern "C" void Port_Config_SetUiLanguage(int lang) {
+    sUiLanguage = lang;
+    sConfigJson["ui_language"] = lang;
     SaveConfig();
 }
 

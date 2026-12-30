@@ -50,7 +50,7 @@ static void DrawRibbonDungeonItems(void) {
         sDungeon = 0;
 
     ImGui::SetNextItemWidth(180);
-    if (ImGui::BeginCombo("Dungeon", DungeonLabel(sDungeon, cur))) {
+    if (ImGui::BeginCombo(TR(PORT_STR_DUNGEON), DungeonLabel(sDungeon, cur))) {
         for (int d = 0; d < 16; ++d) {
             const bool sel = (d == sDungeon);
             ImGui::PushID(d);
@@ -64,7 +64,7 @@ static void DrawRibbonDungeonItems(void) {
     }
     if (cur >= 0) {
         ImGui::SameLine();
-        if (ImGui::SmallButton("Jump to current"))
+        if (ImGui::SmallButton(TR(PORT_STR_JUMP_CURRENT)))
             sDungeon = cur;
     }
 
@@ -72,18 +72,18 @@ static void DrawRibbonDungeonItems(void) {
     bool map = (bits & 0x1) != 0;
     bool comp = (bits & 0x2) != 0;
     bool big = (bits & 0x4) != 0;
-    if (ImGui::Checkbox("Map", &map))
+    if (ImGui::Checkbox(TR(PORT_STR_MAP), &map))
         Port_DebugAction_SetDungeonItem(sDungeon, 0, map);
     ImGui::SameLine();
-    if (ImGui::Checkbox("Compass", &comp))
+    if (ImGui::Checkbox(TR(PORT_STR_COMPASS), &comp))
         Port_DebugAction_SetDungeonItem(sDungeon, 1, comp);
     ImGui::SameLine();
-    if (ImGui::Checkbox("Big Key", &big))
+    if (ImGui::Checkbox(TR(PORT_STR_BIG_KEY), &big))
         Port_DebugAction_SetDungeonItem(sDungeon, 2, big);
 
     int keys = Port_DebugQuery_DungeonKeys(sDungeon);
     ImGui::SetNextItemWidth(120);
-    if (ImGui::InputInt("Small keys", &keys)) {
+    if (ImGui::InputInt(TR(PORT_STR_SMALL_KEYS), &keys)) {
         if (keys < 0)
             keys = 0;
         if (keys > 255)

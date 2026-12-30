@@ -28,26 +28,30 @@ static void DrawRibbonDisplayTab(void) {
     const bool gpuActive = Port_GPU_IsActive();
 
     if (ImGui::BeginTable("##display_settings_table", 2, ImGuiTableFlags_SizingFixedFit)) {
-        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 150.0f);
+        ImGui::TableSetupColumn("Label", ImGuiTableColumnFlags_WidthFixed, 185.0f * ImGui::GetIO().FontGlobalScale);
         ImGui::TableSetupColumn("Value", ImGuiTableColumnFlags_WidthStretch);
+
+        StepperRow(TR(PORT_STR_OVERLAY_LANGUAGE), "uilang",
+                   [](char*, size_t) { return Port_I18n_LanguageName(Port_I18n_GetLanguage()); },
+                   Port_I18n_CycleLanguage);
 
         // Window scale - value captured before the buttons (read-before).
         ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0); ImGui::Text("Window scale");
+        ImGui::TableSetColumnIndex(0); ImGui::Text("%s", TR(PORT_STR_WINDOW_SCALE));
         ImGui::TableSetColumnIndex(1);
         int scale = (int)Port_PPU_WindowScale();
         if (ImGui::Button("<##scale")) Port_PPU_CycleWindowScale(-1);
         ImGui::SameLine(); ImGui::Text("%dx", scale); ImGui::SameLine();
         if (ImGui::Button(">##scale")) Port_PPU_CycleWindowScale(+1);
 
-        StepperRow("Filter", "filter",
+        StepperRow(TR(PORT_STR_FILTER), "filter",
                    [](char*, size_t) { return Port_PPU_PresentationModeName(); },
                    Port_PPU_CyclePresentationMode);
 
-        StepperRow("Target FPS", "fps",
+        StepperRow(TR(PORT_STR_TARGET_FPS), "fps",
                    [](char* b, size_t n) -> const char* {
                        unsigned fps = Port_Config_TargetFps();
-                       if (fps == 0) return "uncapped";
+                       if (fps == 0) return TR(PORT_STR_UNCAPPED);
                        std::snprintf(b, n, "%u", fps);
                        return b;
                    },
@@ -62,7 +66,7 @@ static void DrawRibbonDisplayTab(void) {
         /* Decoupled pacing: game logic on a fixed tick grid, presents on the
          * Target FPS grid (port_bios.c). Off = legacy coupled loop. */
         ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0); ImGui::Text("Decouple game speed");
+        ImGui::TableSetColumnIndex(0); ImGui::Text("%s", TR(PORT_STR_DECOUPLE_GAME_SPEED));
         ImGui::TableSetColumnIndex(1);
         {
             bool dec = Port_Config_GetDecoupleRender();
@@ -78,7 +82,7 @@ static void DrawRibbonDisplayTab(void) {
 
         /* On-screen FPS/TPS counter (DrawFpsOverlay, port_imgui_menu.cpp). */
         ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0); ImGui::Text("Show FPS counter");
+        ImGui::TableSetColumnIndex(0); ImGui::Text("%s", TR(PORT_STR_SHOW_FPS_COUNTER));
         ImGui::TableSetColumnIndex(1);
         {
             bool sf = Port_Config_GetShowFps();
@@ -95,7 +99,7 @@ static void DrawRibbonDisplayTab(void) {
 
         /* Experimental 3D room view (port_voxel.cpp; SDL_GPU/Vulkan only). */
         ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0); ImGui::Text("3D view (experimental)");
+        ImGui::TableSetColumnIndex(0); ImGui::Text("%s", TR(PORT_STR_VOXEL_VIEW));
         ImGui::TableSetColumnIndex(1);
         {
             bool vv = Port_Config_GetVoxelView();
@@ -161,7 +165,7 @@ static void DrawRibbonDisplayTab(void) {
                                 "Prop = standing cutout of the outlined object.");
         }
 
-        StepperRow("Internal scale", "iscale",
+        StepperRow(TR(PORT_STR_INTERNAL_SCALE), "iscale",
                    [](char* b, size_t n) -> const char* {
                        std::snprintf(b, n, "%ux", (unsigned)Port_Config_InternalScale());
                        return b;
@@ -174,20 +178,20 @@ static void DrawRibbonDisplayTab(void) {
             "nearest-neighbour 2D output it has no visible effect. Leave at 1x "
             "unless a shader you're using benefits from supersampling.");
 
-        StepperRow("Aspect ratio", "aspect",
+        StepperRow(TR(PORT_STR_ASPECT_RATIO), "aspect",
                    [](char*, size_t) { return Port_Config_AspectModeName(Port_Config_AspectMode()); },
                    Port_Config_CycleAspectMode);
 
-        StepperRow("Renderer", "renderer",
+        StepperRow(TR(PORT_STR_RENDERER), "renderer",
                    [](char*, size_t) { return Port_Config_RenderBackendName(Port_Config_RenderBackend()); },
                    Port_Config_CycleRenderBackend);
-        ImGui::SameLine(); ImGui::TextDisabled("(restart)");
+        ImGui::SameLine(); ImGui::TextDisabled("%s", TR(PORT_STR_RESTART_HINT));
 
         /* GPU PPU rasterizer toggle (docs/gpu-rasterizer-design.md). Only
          * meaningful on the SDL_GPU backend; the CPU rasterizer is the
          * automatic fallback. Shown greyed-out otherwise. */
         ImGui::TableNextRow();
-        ImGui::TableSetColumnIndex(0); ImGui::Text("GPU rasterizer");
+        ImGui::TableSetColumnIndex(0); ImGui::Text("%s", TR(PORT_STR_GPU_RASTERIZER));
         ImGui::TableSetColumnIndex(1);
         {
             bool raster = Port_Config_GetGpuRaster();
@@ -197,7 +201,7 @@ static void DrawRibbonDisplayTab(void) {
             }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            ImGui::TextDisabled(gpuActive ? "(CPU fallback)" : "(needs GPU backend)");
+            ImGui::TextDisabled("%s", gpuActive ? TR(PORT_STR_CPU_FALLBACK) : TR(PORT_STR_NEEDS_GPU_BACKEND));
         }
 
         /* GLES compute rasterizer — opt-in fallback for devices without Vulkan.
@@ -215,11 +219,11 @@ static void DrawRibbonDisplayTab(void) {
             ImGui::TextDisabled("(often slower than CPU)");
         }
 
-        StepperRow("Background", "bgfill",
+        StepperRow(TR(PORT_STR_BACKGROUND), "bgfill",
                    [](char*, size_t) { return Port_Config_BgFillName(Port_Config_BgFill()); },
                    Port_Config_CycleBgFill);
 
-        StepperRow("CRT filter", "crt",
+        StepperRow(TR(PORT_STR_CRT_FILTER), "crt",
                    [](char*, size_t) { return Port_PPU_FilterName(); },
                    Port_PPU_CycleFilter);
 
@@ -313,15 +317,15 @@ static void DrawRibbonDisplayTab(void) {
         }
 
         ImGui::Indent(150.0f);
-        ImGui::TextUnformatted("Shader preset"); ImGui::SameLine();
-        if (ImGui::Button("Off##preset")) {
+        ImGui::TextUnformatted(TR(PORT_STR_SHADER_PRESET)); ImGui::SameLine();
+        if (ImGui::Button(TR(PORT_STR_OFF))) {
             Port_GlslpRuntime_Unload();
             sActivePreset.clear();
             Port_Config_SetShaderPreset("");                  /* persist (#146) */
             Port_DebugMenu_ToastFromExternal("Shader preset off");
         }
         ImGui::SameLine();
-        if (ImGui::Button("Rescan##preset")) refresh();
+        if (ImGui::Button(TR(PORT_STR_RESCAN))) refresh();
         ImGui::SameLine();
         ImGui::TextDisabled("(%zu found)", sPresetPaths.size());
 
@@ -366,7 +370,7 @@ static void DrawRibbonDisplayTab(void) {
         bool ws = Port_Config_WidescreenEnabled();
         bool parity = Port_Config_GetConsoleParity();
         ImGui::BeginDisabled(parity);
-        if (ImGui::Checkbox("Widescreen (WIP)", &ws)) {
+        if (ImGui::Checkbox(TR(PORT_STR_WIDESCREEN_WIP), &ws)) {
             Port_Config_SetWidescreenEnabled(ws);
             Port_PPU_ApplyWindowScale();
             Port_DebugMenu_ToastFromExternal(ws ? "Widescreen enabled" : "Widescreen disabled");
@@ -380,28 +384,28 @@ static void DrawRibbonDisplayTab(void) {
 #endif
 
     bool fs = Port_PPU_IsFullscreen();
-    if (ImGui::Checkbox("Fullscreen", &fs)) {
+    if (ImGui::Checkbox(TR(PORT_STR_FULLSCREEN), &fs)) {
         Port_PPU_ToggleFullscreen();
         Port_Config_SetFullscreen(Port_PPU_IsFullscreen());   /* persist (#146) */
     }
     ImGui::SameLine();
 
     bool hideCur = Port_Config_GetFullscreenHideCursor();
-    if (ImGui::Checkbox("Hide cursor in fullscreen", &hideCur)) {
+    if (ImGui::Checkbox(TR(PORT_STR_HIDE_CURSOR_FS), &hideCur)) {
         Port_Config_SetFullscreenHideCursor(hideCur);         /* persist */
         Port_PPU_ApplyCursorVisibility();                     /* live, if already fullscreen */
     }
     ImGui::SameLine();
 
     bool vsync = Port_PPU_VSyncEnabled();
-    if (ImGui::Checkbox("VSync", &vsync)) {
+    if (ImGui::Checkbox(TR(PORT_STR_VSYNC), &vsync)) {
         Port_PPU_SetVSync(vsync);
         Port_Config_SetVSync(vsync);                          /* persist (#146) */
     }
     ImGui::SameLine();
 
     bool drp = Port_DiscordRpc_IsEnabled();
-    if (ImGui::Checkbox("Discord RPC", &drp)) {
+    if (ImGui::Checkbox(TR(PORT_STR_DISCORD_RPC), &drp)) {
         Port_DiscordRpc_SetEnabled(drp);
         Port_Config_SetDiscordRpc(drp);                       /* persist (#146) */
     }
@@ -414,7 +418,7 @@ static void DrawRibbonDisplayTab(void) {
         "Windows (the named-pipe IPC client is not yet implemented).");
 
     bool colourCorrect = Port_PPU_ColorCorrectionEnabled();
-    if (ImGui::Checkbox("GBA colour correction", &colourCorrect)) {
+    if (ImGui::Checkbox(TR(PORT_STR_GBA_COLOR_CORRECTION), &colourCorrect)) {
         Port_PPU_SetColorCorrection(colourCorrect);           /* live */
         Port_Config_SetColorCorrection(colourCorrect);        /* persist */
     }
@@ -424,7 +428,7 @@ static void DrawRibbonDisplayTab(void) {
         "looking over-bright on a modern sRGB display. Default on.");
 
     bool lcdPersist = Port_Config_GetLcdPersistence();
-    if (ImGui::Checkbox("LCD persistence", &lcdPersist)) {
+    if (ImGui::Checkbox(TR(PORT_STR_LCD_PERSISTENCE), &lcdPersist)) {
         Port_Config_SetLcdPersistence(lcdPersist);            /* persist */
         Port_PPU_SetPersistence(lcdPersist, Port_Config_GetLcdPersistenceRho());
     }
@@ -435,7 +439,7 @@ static void DrawRibbonDisplayTab(void) {
     if (lcdPersist) {
         float rho = Port_Config_GetLcdPersistenceRho();
         ImGui::SetNextItemWidth(160.0f);
-        if (ImGui::SliderFloat("Persistence strength", &rho, 0.0f, 0.95f, "%.2f")) {
+        if (ImGui::SliderFloat(TR(PORT_STR_PERSISTENCE_STRENGTH), &rho, 0.0f, 0.95f, "%.2f")) {
             Port_Config_SetLcdPersistenceRho(rho);            /* persist */
             Port_PPU_SetPersistence(true, rho);               /* live */
         }
@@ -443,14 +447,14 @@ static void DrawRibbonDisplayTab(void) {
 
     ImGui::BeginDisabled(Port_Config_GetConsoleParity());
     bool hdDialogue = Port_Config_GetHdDialogue();
-    if (ImGui::Checkbox("HD dialogue (original glyphs)", &hdDialogue)) {
+    if (ImGui::Checkbox(TR(PORT_STR_HD_DIALOGUE), &hdDialogue)) {
         Port_Config_SetHdDialogue(hdDialogue);
     }
     RandoUi_HelpTooltip("Smooths the contours of the original ROM lettering at the window's resolution. "
                        "Preserves text timing and layout; unsupported effects retain the original text. "
                        "Default off. Presentation filters, shader presets and 3D view retain original text.");
     bool menuArt = Port_Config_GetMenuArtBackground();
-    if (ImGui::Checkbox("Widescreen menu artwork", &menuArt)) {
+    if (ImGui::Checkbox(TR(PORT_STR_WIDESCREEN_MENU_ART), &menuArt)) {
         Port_Config_SetMenuArtBackground(menuArt);
     }
     RandoUi_HelpTooltip("Extends supported menus' decorative backgrounds into the side margins. "
@@ -458,7 +462,7 @@ static void DrawRibbonDisplayTab(void) {
     ImGui::EndDisabled();
 
     bool holdAdv = Port_Config_GetHoldToAdvanceText();
-    if (ImGui::Checkbox("Hold to advance text", &holdAdv)) {
+    if (ImGui::Checkbox(TR(PORT_STR_HOLD_TO_ADVANCE_TEXT), &holdAdv)) {
         Port_Config_SetHoldToAdvanceText(holdAdv);
     }
     RandoUi_HelpTooltip(

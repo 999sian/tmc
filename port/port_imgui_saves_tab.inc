@@ -5,13 +5,13 @@ static void DrawRibbonSavesTab(void) {
      * because the existing pause menu doesn't expose them. */
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.35f, 0.55f, 0.30f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.45f, 0.70f, 0.40f, 1.0f));
-    if (ImGui::Button("Save & Quit to Title"))
+    if (ImGui::Button(TR(PORT_STR_SAVE_QUIT_TITLE)))
         DoQuitToTitle(true);
     ImGui::PopStyleColor(2);
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.55f, 0.35f, 0.30f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.70f, 0.45f, 0.40f, 1.0f));
-    if (ImGui::Button("Quit to Title (no save)"))
+    if (ImGui::Button(TR(PORT_STR_QUIT_TITLE_NO_SAVE)))
         DoQuitToTitle(false);
     ImGui::PopStyleColor(2);
     ImGui::Separator();
@@ -20,7 +20,7 @@ static void DrawRibbonSavesTab(void) {
      * makes the save-state controls below inert. */
     {
         bool parity = Port_Config_GetConsoleParity();
-        if (ImGui::Checkbox("Console-Parity mode (legit-run integrity)", &parity)) {
+        if (ImGui::Checkbox(TR(PORT_STR_CONSOLE_PARITY_MODE), &parity)) {
             Port_Config_SetConsoleParity(parity);
         }
         ImGui::SameLine();
@@ -40,26 +40,26 @@ static void DrawRibbonSavesTab(void) {
             ImGui::EndTooltip();
         }
         if (parity) {
-            ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.25f, 1.0f), "Save-states disabled while Console-Parity is ON.");
+            ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.25f, 1.0f), "%s", TR(PORT_STR_SAVESTATES_DISABLED_PARITY));
         }
     }
     ImGui::Separator();
 
     /* Auto-save controls at the top. */
     bool autoOn = Port_QuickSave_AutoEnabled();
-    if (ImGui::Checkbox("Auto-save", &autoOn)) {
+    if (ImGui::Checkbox(TR(PORT_STR_AUTO_SAVE), &autoOn)) {
         Port_QuickSave_SetAutoEnabled(autoOn ? 1 : 0);
         Port_Config_SetAutosaveEnabled(autoOn);
     }
     ImGui::SameLine(180);
     int sec = (int)(Port_QuickSave_AutoIntervalMs() / 1000u);
-    if (ImGui::SliderInt("Interval (s)", &sec, 5, 600)) {
+    if (ImGui::SliderInt(TR(PORT_STR_INTERVAL_SEC), &sec, 5, 600)) {
         Port_QuickSave_SetAutoIntervalMs((unsigned)sec * 1000u);
         Port_Config_SetAutosaveIntervalMs((unsigned)sec * 1000u);
     }
     {
         bool areaOn = Port_QuickSave_AutoOnAreaChangeEnabled() != 0;
-        if (ImGui::Checkbox("Auto-save on area change", &areaOn)) {
+        if (ImGui::Checkbox(TR(PORT_STR_AUTO_SAVE_AREA), &areaOn)) {
             Port_QuickSave_SetAutoOnAreaChange(areaOn ? 1 : 0);
         }
         ImGui::SameLine();
@@ -81,9 +81,10 @@ static void DrawRibbonSavesTab(void) {
     const int n = Port_QuickSave_SlotCount();
     const int autoBase = Port_QuickSave_AutoSlotBase();
     if (ImGui::BeginTable("##quicksaves_table", 3, ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg)) {
-        ImGui::TableSetupColumn("Slot", ImGuiTableColumnFlags_WidthFixed, 80.0f);
-        ImGui::TableSetupColumn("Actions", ImGuiTableColumnFlags_WidthFixed, 140.0f);
-        ImGui::TableSetupColumn("Timestamp", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_SLOT), ImGuiTableColumnFlags_WidthFixed, 80.0f);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_ACTIONS), ImGuiTableColumnFlags_WidthFixed,
+                                130.0f * ImGui::GetIO().FontGlobalScale);
+        ImGui::TableSetupColumn(TR(PORT_STR_COL_TIMESTAMP), ImGuiTableColumnFlags_WidthStretch);
 
         for (int s = 0; s < n; ++s) {
             ImGui::PushID(s);
@@ -94,7 +95,7 @@ static void DrawRibbonSavesTab(void) {
             const char* tag;
             char tagbuf[16];
             if (s == 0)
-                tag = "Quick";
+                tag = TR(PORT_STR_SLOT_QUICK);
             else if (s < autoBase) {
                 std::snprintf(tagbuf, sizeof(tagbuf), "Slot %d", s);
                 tag = tagbuf;
@@ -106,18 +107,18 @@ static void DrawRibbonSavesTab(void) {
 
             // Column 2: Actions
             ImGui::TableSetColumnIndex(1);
-            if (ImGui::Button("Save")) {
+            if (ImGui::Button(TR(PORT_STR_SAVE))) {
                 Port_DebugMenu_ToastFromExternal(Port_QuickSave_SaveSlot(s) ? "Saved" : "Save failed");
             }
             ImGui::SameLine();
             if (Port_QuickSave_HasSlot(s)) {
-                if (ImGui::Button("Load")) {
+                if (ImGui::Button(TR(PORT_STR_LOAD))) {
                     if (Port_QuickSave_LoadSlot(s))
                         Port_DebugMenu_ToastFromExternal("Loaded");
                 }
             } else {
                 ImGui::BeginDisabled();
-                ImGui::Button("Load");
+                ImGui::Button(TR(PORT_STR_LOAD));
                 ImGui::EndDisabled();
             }
 
@@ -125,7 +126,7 @@ static void DrawRibbonSavesTab(void) {
             ImGui::TableSetColumnIndex(2);
             unsigned long long ts = Port_QuickSave_SlotTimestamp(s);
             if (ts == 0) {
-                ImGui::TextDisabled("(empty)");
+                ImGui::TextDisabled("%s", TR(PORT_STR_EMPTY));
             } else {
                 time_t tt = (time_t)ts;
                 struct tm tm_buf;
